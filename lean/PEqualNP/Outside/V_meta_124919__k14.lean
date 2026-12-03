@@ -272,10 +272,10 @@ end Lists
 section FastP
 
 def P : ℕ := 324
-def M60 : ℕ := ((((((68719476735 * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655)
-def P60 : ℕ := ((((((68719476736 * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0)
-def M2 : ℕ := (((((((((((((16777215 * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655)
-def NGOAL : ℕ := (((((((((((((16777215 * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281474976710655) * 2^48 + 281406257233920) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0) * 2^48 + 0)
+def M60 : ℕ := Nat.sub (Nat.shiftLeft 1 324) 1
+def P60 : ℕ := Nat.shiftLeft 1 324
+def M2 : ℕ := Nat.sub (Nat.shiftLeft 1 648) 1
+def NGOAL : ℕ := Nat.shiftLeft (Nat.sub (Nat.shiftLeft 1 324) 1) 324
 lemma hM60_def : M60 = 2 ^ P - 1 := by decide +kernel
 lemma hP60_def : P60 = 2 ^ P := by decide +kernel
 lemma hM2_def : M2 = 2 ^ (2 * P) - 1 := by decide +kernel
@@ -1662,7 +1662,6 @@ lemma op_bit (d : Bool) (a b i : ℕ) : (op d a b).testBit i =
   cases d <;> simp [op]
 lemma op_self (d : Bool) (a : ℕ) : op d a a = a := by cases d <;> simp [op]
 def Al (R : ℕ → ℕ) (d : Bool) (a b : ℕ) : Prop := (R a &&& R b) ≤ (bif d then 1 else 0)
-lemma Al.symm {d : Bool} {a b : ℕ} (h : Al R d a b) : Al R d b a := by unfold Al at *; rwa [Nat.and_comm]
 def Z0 : ℕ → ℕ := fun _ => 0
 lemma al0 (d : Bool) (a b : ℕ) : Al Z0 d a b := by simp [Al, Z0]
 inductive Sol (R : ℕ → ℕ) (m T : ℕ) : ℕ → ℕ → Set ℕ → Prop
@@ -1683,12 +1682,6 @@ lemma Sol.mono {m T q u : ℕ} {S : Set ℕ} (h : Sol R m T q u S) :
     intro q' u' S' hq hu hs
     obtain ⟨r, rfl⟩ : ∃ r, q' = r + 1 := ⟨q' - 1, by omega⟩
     exact .bi (hs h1) (hs h2) ha (ih (by omega) hu (Set.insert_subset_insert hs))
-lemma Sol.rel {R' : ℕ → ℕ} {m T q u : ℕ} {S : Set ℕ} (h : Sol R m T q u S) (hR : ∀ d a b, Al R d a b → Al R' d a b) : Sol R' m T q u S := by
-  induction h with
-  | done h => exact .done h
-  | un h _ ih => exact .un h ih
-  | bi h1 h2 ha _ ih => exact .bi h1 h2 (hR _ _ _ ha) ih
-lemma Sol.to0 {m T q u : ℕ} {S : Set ℕ} (h : Sol R m T q u S) : Sol Z0 m T q u S := h.rel fun d a b _ => al0 d a b
 inductive Live (R : ℕ → ℕ) (m T : ℕ) : ℕ → ℕ → Finset ℕ → Prop
   | stop : Live R m T 0 0 {T}
   | un {k t : ℕ} {a : ℕ} {U : Finset ℕ} : Live R m T k t (insert (a ^^^ m) U) →
@@ -1737,13 +1730,6 @@ lemma sub_C (m : ℕ) (S : Set ℕ) : S ⊆ C m S := Set.subset_union_left
 def Un (m a : ℕ) (S S' : Finset ℕ) : Prop := ∃ U, S = insert a U ∧ S' = insert (a ^^^ m) U
 def Bi (R : ℕ → ℕ) (d : Bool) (a b : ℕ) (S S' : Finset ℕ) : Prop :=
   a ≠ b ∧ ∃ U, S = insert a (insert b U) ∧ S' = insert (op d a b) U ∧ Al R d a b
-lemma Un.live {m T a k t : ℕ} {S S' : Finset ℕ} (h : Un m a S S') (hl : Live R m T k t S') :
-    Live R m T (k + 1) (t + 1) S := by obtain ⟨U, rfl, rfl⟩ := h; exact .un hl
-lemma Bi.live {m T a b k t : ℕ} {d : Bool} {S S' : Finset ℕ} (h : Bi R d a b S S') (hl : Live R m T k t S') :
-    Live R m T (k + 1) t S := by obtain ⟨hab, U, rfl, rfl, hal⟩ := h; exact .bi hab hal hl
-lemma Bi.symm {a b : ℕ} {d : Bool} {S S' : Finset ℕ} (h : Bi R d a b S S') : Bi R d b a S S' := by
-  obtain ⟨hab, U, rfl, rfl, hal⟩ := h
-  exact ⟨hab.symm, U, Finset.insert_comm _ _ _, by rw [op_comm], hal.symm⟩
 lemma Un.sub {m a : ℕ} {S S' : Finset ℕ} (h : Un m a S S') : a ∈ S ∧ S' ⊆ insert (a ^^^ m) S := by
   obtain ⟨U, rfl, rfl⟩ := h
   exact ⟨by simp, Finset.insert_subset_insert _ (Finset.subset_insert _ _)⟩
@@ -1800,23 +1786,6 @@ lemma Bi.fresh {m T a b k t : ℕ} {d : Bool} {S S' : Finset ℕ} (h : Bi R d a 
   rcases this with rfl | h'
   · exact hg
   · exact Or.inl h'
-lemma Min.size {m T : ℕ} : ∀ {k t : ℕ} {S : Finset ℕ}, Min R m T k t S → S.card + t ≤ k + 1 ∧ t ≤ k := by
-  intro k t S ⟨hl, hm⟩
-  induction hl with
-  | stop => simp
-  | @un k t a U hl ih =>
-    have hu : Un m a (insert a U) (insert (a ^^^ m) U) := ⟨U, rfl, rfl⟩
-    have ih := ih (hu.min hl hm).2
-    have hf : a ^^^ m ∉ U := fun h => hu.fresh hl hm (sub_C _ _ (by simp [h]))
-    have h1 := Finset.card_insert_le a U
-    rw [Finset.card_insert_of_notMem hf] at ih; omega
-  | @bi k t d a b U hab hal hl ih =>
-    have hu : Bi R d a b (insert a (insert b U)) (insert (op d a b) U) := ⟨hab, U, rfl, rfl, hal⟩
-    have ih := ih (hu.min hl hm).2
-    have hf : op d a b ∉ U := fun h => hu.fresh hl hm (sub_C _ _ (by simp [h]))
-    have h1 := Finset.card_insert_le a (insert b U)
-    have h2 := Finset.card_insert_le b U
-    rw [Finset.card_insert_of_notMem hf] at ih; omega
 lemma and_op (d : Bool) (a b n : ℕ) : op d a b &&& n = op d (a &&& n) (b &&& n) := by
   apply Nat.eq_of_testBit_eq; intro i
   cases d <;> simp [op_bit] <;> grind
@@ -1947,37 +1916,10 @@ lemma Min.proper {m T k t : ℕ} (hT : T &&& m = T) (hT0 : T ≠ 0) (hT1 : T ≠
     have : 0 < (S.filter (Cst m)).card := Finset.card_pos.2 ⟨x, by simp [hx, hc]⟩
     exact h.2 q (by omega) u hu hs
   exact ⟨fun h0 => key 0 h0 (Or.inl (by simp)), fun h1 => key m h1 (Or.inr (by simp))⟩
-def sepb (N : ℕ) (d : Bool) (w i : ℕ) : Bool :=
-  bif d then xor (w.testBit i) (w.testBit (N + i)) else w.testBit i && !w.testBit (N + i)
-def pos' (t : ℕ) : Bool := decide (0 < t)
 section cov
 variable {N m T i : ℕ} (m1 : m.testBit i = true) (m2 : m.testBit (N + i) = true)
   (t1 : T.testBit i = true) (t2 : T.testBit (N + i) = false)
 include t1 t2 m1 m2
-lemma Live.cov {k t : ℕ} {S : Finset ℕ} (h : Live R m T k t S) : ∃ w ∈ S, sepb N (pos' t) w i = true := by
-  induction h with
-  | stop => exact ⟨T, by simp, by simp [sepb, pos', t1, t2]⟩
-  | @un k t a U _ ih =>
-    obtain ⟨w, hw, hs⟩ := ih
-    have weak : sepb N true w i = true := by
-      revert hs; cases pos' t <;> simp [sepb] <;> cases w.testBit i <;> cases w.testBit (N + i) <;> simp
-    simp at hw
-    rcases hw with rfl | hw
-    · refine ⟨a, by simp, ?_⟩
-      revert weak; simp [sepb, pos', m1, m2]
-    · exact ⟨w, by simp [hw], by simpa [pos'] using weak⟩
-  | @bi k t d a b U _ _ _ ih =>
-    obtain ⟨w, hw, hs⟩ := ih
-    simp at hw
-    rcases hw with rfl | hw
-    · by_cases ha : sepb N (pos' t) a i = true
-      · exact ⟨a, by simp, ha⟩
-      · refine ⟨b, by simp, ?_⟩
-        revert hs ha
-        unfold sepb; simp only [op_bit]
-        cases pos' t <;> cases d <;> cases a.testBit i <;> cases a.testBit (N + i) <;> cases b.testBit i <;>
-          cases b.testBit (N + i) <;> simp
-    · exact ⟨w, by simp [hw], hs⟩
 end cov
 
 open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
@@ -2242,39 +2184,7 @@ def rootAt (fuel : Nat) (l : List ℕ) : Bool :=
     Nat.beq (ncuts (!Nat.beq l.length (fuel + 1)) l) M60 &&
     (if Nat.beq l.length fuel then disjPair l else true)
 
-def checkedBank (fuel : Nat) (xs : List Nat) := (xs.sublists.filter (rootAt fuel)).all (fun l => !nopt fuel true l)
 
-lemma noBuild {k : Nat} {xs : List Nat} (hnd : xs.Nodup) (hc : checkedBank k xs = true)
-    (hb : build bopP uopP M60 k true xs.toFinset) : False := by
-  obtain ⟨S, hS, hlive⟩ := compress hb
-  let l := xs.filter (fun x => decide (x ∈ S))
-  have hl_sub : l ∈ xs.sublists := List.mem_sublists.mpr List.filter_sublist
-  have hl_nd : l.Nodup := hnd.filter _
-  have hl_fs : l.toFinset = S := by
-    ext x; simp only [l, List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-    exact ⟨fun h => h.2, fun h => ⟨List.mem_toFinset.mp (hS h), h⟩⟩
-  have hlive' : live bopP uopP M60 k true l.toFinset := hl_fs ▸ hlive
-  have hcard : l.length ≤ k + 1 := by rw [← List.toFinset_card_of_nodup hl_nd]; exact live_card hlive'
-  have hne : l.isEmpty = false := by
-    cases hl : l
-    · exfalso
-      have h1 := ncuts1_of_live hlive'
-      rw [hl, ncuts_nil] at h1; exact hM60_proper.1 h1.symm
-    · rfl
-  have hok : rootAt k l = true := by
-    unfold rootAt
-    simp only [hne, Bool.not_false, Bool.true_and, Bool.and_eq_true, Nat.ble_eq, Nat.beq_eq]
-    refine ⟨⟨hcard, ?_⟩, ?_⟩
-    · cases hlen : Nat.beq l.length (k + 1)
-      · simp only [Bool.not_false]; exact ncuts1_of_live hlive'
-      · simp only [Bool.not_true]; exact ncuts0_of_live hl_nd hlive' (Or.inr (Nat.beq_eq.mp hlen))
-    · split_ifs with h
-      · exact disjPair_of_live hl_nd hlive' h
-      · rfl
-  have hl_root : l ∈ xs.sublists.filter (rootAt k) := List.mem_filter.mpr ⟨hl_sub, hok⟩
-  have no := List.all_eq_true.mp hc l hl_root
-  rw [nopt_complete k true l hl_nd hlive'] at no
-  contradiction
 
 end Projection124760
 
@@ -2584,24 +2494,38 @@ theorem verified (ws : List Nat) (f : Four) (h : verify ws f = true)
     simpa [yes] using h
   exact ⟨imp _ _ a, imp _ _ b, imp _ _ c⟩
 
-def guess (a b : Nat) (ws : List Nat) : Option Four := Id.run do
-  let lost := Nat.xor M60 (ncuts false ws)
-  if lost == 0 then return none
-  let colMask := 2 ^ b - 1
-  let back := Nat.xor M60 (ws.foldl (fun v w => v ||| (nsepA w)) 0)
-  let indices := List.range a
-  let cols := indices.foldl (fun v i => v ||| ((lost >>> (i*b)) &&& colMask)) 0
-  for i in indices do
-    let low := (lost >>> (i*b)) &&& colMask
-    if low != 0 then
-      let cross := (back >>> (i*b)) &&& cols
-      if cross != 0 then
-        let j := cross.log2
-        let l := low.log2
-        for h in indices do
-          if lost.testBit (h*b+j) then
-            return some ⟨h*b+j, P+(h*b+j), i*b+l, P+(i*b+l)⟩
-  return none
+def foldColumns (b : Nat) (x : Nat) (rounds : Nat) : Nat :=
+  (Nat.rec (motive := fun _ => Nat → Nat → Nat) (fun _ v => v)
+    (fun _ next stride v => next (stride + stride) (Nat.lor v (Nat.shiftRight v stride))) rounds) b x
+
+def activeRows (x tops lows : Nat) : Nat :=
+  Nat.land tops (Nat.lor x (Nat.add (Nat.land x lows) lows))
+
+def lowSpot (x : Nat) := Nat.log2 (Nat.xor x (Nat.sub x 1))
+
+def guess (a b : Nat) (ws : List Nat) : Option Four :=
+  let lostAll := Nat.xor M60 (ncuts false ws)
+  if Nat.beq lostAll 0 then none else
+  if Nat.beq b 0 || Nat.beq a 0 then none else
+  let colMask := Nat.sub (Nat.shiftLeft 1 b) 1
+  let allBits := Nat.sub (Nat.shiftLeft 1 (Nat.mul a b)) 1
+  let lost := Nat.land lostAll allBits
+  let cols := Nat.land colMask (foldColumns b lost (Nat.log2 (a-1) + 1))
+  let basis := Nat.div allBits colMask
+  let tops := Nat.shiftLeft basis (b-1)
+  let lows := Nat.xor allBits tops
+  let back := Nat.xor M60 (ws.foldl (fun v w => Nat.lor v (nsepA w)) 0)
+  let cross := Nat.land back (Nat.mul cols basis)
+  let hits := Nat.land (activeRows lost tops lows) (activeRows cross tops lows)
+  if Nat.beq hits 0 then none else
+    let i := Nat.div (lowSpot hits) b
+    let start := Nat.mul i b
+    let j := Nat.log2 (Nat.land (Nat.shiftRight cross start) colMask)
+    let l := Nat.log2 (Nat.land (Nat.shiftRight lost start) colMask)
+    let h := Nat.div (lowSpot (Nat.land (Nat.shiftRight lost j) basis)) b
+    let p := Nat.add (Nat.mul h b) j
+    let q := Nat.add start l
+    some ⟨p, P+p, q, P+q⟩
 
 def kill (a b : Nat) (ws : List Nat) : Bool :=
   match guess a b ws with
@@ -2705,15 +2629,9 @@ open OneNotParam.Table124760
 open OneNotParam.Projection124760
 open ChainWide
 
-abbrev Node := Bool × List Nat
 
-def denied (a b k : Nat) (work : List Node) :=
-  work.all fun p => !reduced a b k p.1 p.2
 
-def children (a b k : Nat) (work : List Node) : List Node :=
-  (work.flatMap fun p => if kill a b p.2 then [] else kidsL p.1 k p.2).eraseDups
 
-def noGoal (work : List Node) := work.all fun p => !(p.2 == [M60])
 
 end WideGlue
 
@@ -2999,11 +2917,30 @@ def pos (b : Nat) : Nat → Nat → Nat
   | 0,_ => 0
   | a+1,x => (pos b a (x >>> 1) <<< b) ||| (if x.testBit 0 then (1 <<< b)-1 else 0)
 
+def wordStrip (b n x : Nat) : Nat :=
+  if n = 1 then if Nat.testBit x 0 then Nat.sub (Nat.shiftLeft 1 b) 1 else 0
+  else
+    let spread := Nat.div (Nat.sub (Nat.shiftLeft 1 (Nat.mul (b-1) n)) 1)
+      (Nat.sub (Nat.shiftLeft 1 (b-1)) 1)
+    let col := Nat.sub (Nat.shiftLeft 1 b) 1
+    let picks := Nat.div (Nat.sub (Nat.shiftLeft 1 (Nat.mul b n)) 1) col
+    Nat.mul (Nat.land (Nat.mul (Nat.land x (Nat.sub (Nat.shiftLeft 1 n) 1)) spread) picks) col
+
+def stripe (b a x : Nat) : Nat :=
+  if b < 3 then pos b a x else
+    let n := b-1
+    if a ≤ n then wordStrip b a x
+    else if a ≤ 2*n then
+      Nat.lor (wordStrip b n x)
+        (Nat.shiftLeft (wordStrip b (a-n) (Nat.shiftRight x n)) (Nat.mul b n))
+    else pos b a x
+
+
 def packed (a b x : Nat) : Nat :=
   let mask := (1 <<< (a*b))-1
   let fill := M60 ^^^ mask
   let neg := (x >>> a) * (mask/((1 <<< b)-1))
-  (pos b a x ||| (if x.testBit 0 then fill else 0)) |||
+  (stripe b a x ||| (if x.testBit 0 then fill else 0)) |||
     ((neg ||| (if x.testBit a then fill else 0)) <<< 324)
 
 def pool (a b : Nat) (xs : List Nat) := xs.map (packed a b)
@@ -3012,7 +2949,7 @@ end CreditWords
 
 namespace Local2043
 open CreditWords ChainWide
-def bank := pool 7 5 [832,1548,2160,3074,168]
+def bank := [pword 66571993088 13300543884,pword 2095104 26601087768,pword 68717379584 35468117024,pword 1984 53202175536,pword 2082406400 66502719421]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 7 5 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3020,7 +2957,7 @@ end Local2043
 
 namespace Local2047
 open CreditWords ChainWide
-def bank := pool 5 7 [656,774,2116,3096,42,225]
+def bank := [pword 68182605824 10821964840,pword 4194048 12986357808,pword 4161536 35712483972,pword 68715282432 51945431232,pword 532709120 68178378493,pword 68719476481 64931789041]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 7 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3048,7 +2985,7 @@ end Local3575
 
 namespace Local3581
 open CreditWords ChainWide
-def bank := pool 6 6 [148,546,780,2057,3120]
+def bank := [pword 2114445312 4363141380,pword 135291477888 17452565520,pword 33546240 26178848280,pword 137405923201 69810262080,pword 137405399040 104715393120]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 6 6 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3056,7 +2993,7 @@ end Local3581
 
 namespace Local3823
 open CreditWords ChainWide
-def bank := pool 6 6 [546,780,1029,2184,3120]
+def bank := [pword 135291477888 17452565520,pword 33546240 26178848280,pword 137438437249 34905131040,pword 33030144 74173403460,pword 137405399040 104715393120]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 6 6 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3094,7 +3031,7 @@ end Local3965
 
 namespace Local4079
 open CreditWords ChainWide
-def bank := pool 5 7 [400,774,1092,2561,3096,42]
+def bank := [pword 68182605824 6493178904,pword 4194048 12986357808,pword 4161536 18397340228,pword 68719476481 43287859360,pword 68715282432 51945431232,pword 532709120 68178378493]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 7 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3102,7 +3039,7 @@ end Local4079
 
 namespace Local4087
 open CreditWords ChainWide
-def bank := pool 7 5 [322,792,1041,2564,3168,168]
+def bank := [pword 66571995072 4433514628,pword 67043328 13300543884,pword 68654464961 17734058512,pword 63488 44335146280,pword 68652367872 53202175536,pword 2082406400 66502719421]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 7 5 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3110,7 +3047,7 @@ end Local4087
 
 namespace Local4093
 open CreditWords ChainWide
-def bank := pool 7 5 [530,1344,1548,2160,168,387]
+def bank := [pword 65013696 8867029256,pword 66571993088 22167573140,pword 2095104 26601087768,pword 68717379584 35468117024,pword 2082406400 66502719421,pword 68719474689 62069204793]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 7 5 8 bank = true := FastStream.checked (by decide +kernel)
@@ -3510,12 +3447,6 @@ theorem descendUnary {n m T bound a : Nat} {S S' : Finset Nat} (hn : n &&& m = n
     exact prior q hq u (by omega) (sol.mono le_rfl le_rfl (C_Im_sub step.sub.2 (inStock free) subset_rfl))
   · exact prior (q+1) (by omega) (u+1) (by omega) (step.im hn sol)
 
-theorem rejects {n m T bound k quota t : Nat} {S : Finset Nat}
-    (hn : n &&& m = n) (h0 : T &&& n ≠ 0) (h1 : T &&& n ≠ n)
-    (cost : k < bound + (S.filter (Cst n)).card) (hu : t ≤ quota)
-    (prior : Strong n T bound quota S) (live : Min Z0 m T k t S) : False := by
-  obtain ⟨q,u,hq,ht,sol⟩ := live.const hn h0 h1
-  exact prior q (by omega) u (ht.trans hu) sol
 
 theorem start {n T bound : Nat} {S : Finset Nat} (rows xs : List Nat) (a b : Nat)
     (len : rows.length = 648) (mask : pack rows n = M2) (target : pack rows (T &&& n) = M60)
@@ -3916,24 +3847,8 @@ instance (c : Chart) (cap : Nat) (S : Finset Nat) : Decidable (c.applies cap S) 
   unfold Chart.applies
   infer_instance
 
-theorem Chart.excludes (c : Chart) {cap : Nat} {flag : Bool} {S : Finset Nat}
-    (fit : c.applies cap S) : ¬ live bopP uopP M60 cap flag S := by
-  have bound := PaidOracle.start c.rows c.machine.bank c.machine.positives c.machine.negatives
-    c.length c.mask c.target c.unique fit.2 c.machine.certified
-  exact rejects c.submask c.nonzero c.nonfull (by cases flag <;> decide) bound (by
-    have := fit.1
-    omega)
 
-def keep (charts : List Chart) (cap : Nat) (S : Finset Nat) : Bool :=
-  !(charts.any fun chart => decide (chart.applies cap S))
 
-theorem kept {charts : List Chart} {cap : Nat} {flag : Bool} {S : Finset Nat}
-    (h : live bopP uopP M60 cap flag S) : keep charts cap S = true := by
-  unfold keep
-  cases hit : charts.any (fun chart => decide (chart.applies cap S))
-  · rfl
-  · obtain ⟨c,_,hc⟩ := List.any_eq_true.mp hit
-    exact False.elim (c.excludes (of_decide_eq_true hc) h)
 
 end LiveCredit
 
@@ -4899,8 +4814,6 @@ def children (a b k : Nat) (s : State) : List State :=
     ((kidsL s.flag k s.bank).map (advanceTo s)).filter (passes a b k)
   else []
 
-def layer (a b k : Nat) (states : List State) : List State :=
-  (states.flatMap (children a b k)).eraseDups
 
 def noGoal (states : List State) : Bool :=
   states.all fun s => !(s.bank == [M60])
@@ -4925,30 +4838,9 @@ theorem next {a b k : Nat} {s : State} (nd : s.bank.Nodup)
   rw [children,passing valid run]
   exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨c,mem,rfl⟩,passing v r⟩
 
-theorem ofLayer {a b k : Nat} {states : List State} (goal : noGoal states = true)
-    (small : Closed (k+1) (layer a b (k+1) states)) : Closed (k+2) states := by
-  intro s hs nd valid run
-  have ne : s.bank ≠ [M60] := by
-    intro eq
-    have bad := List.all_eq_true.mp goal s hs
-    simp [eq] at bad
-  obtain ⟨c,hc,nd',valid',run'⟩ := next (a := a) (b := b) nd valid run ne
-  exact small c (List.mem_eraseDups.mpr (List.mem_flatMap.mpr ⟨s,hs,hc⟩)) nd' valid' run'
 
-theorem covered {a b k : Nat} {states known : List State} (goal : noGoal states = true)
-    (sub : ∀ x ∈ layer a b (k+1) states, x ∈ known) (small : Closed (k+1) known) :
-    Closed (k+2) states :=
-  ofLayer goal (fun x hx => small x (sub x hx))
 
-theorem append {k : Nat} {l r : List State} (hl : Closed k l) (hr : Closed k r) :
-    Closed k (l ++ r) := by
-  intro s hs
-  exact (List.mem_append.mp hs).elim (hl s) (hr s)
 
-theorem split {k : Nat} (s : List State) (n : Nat) (left : Closed k (s.take n))
-    (right : Closed k (s.drop n)) : Closed k s := by
-  have both := append left right
-  simpa using both
 
 end LayerCredit
 
@@ -5025,11 +4917,7 @@ theorem transfer {a b k : Nat} {ss children : List State}
   rw [← equal]
   exact List.mem_flatMap.mpr ⟨s,hs,found⟩
 
-theorem member {k : Nat} {l : List State} {s : State} (h : Closed k l) (p : s ∈ l) : Closed k [s] := by
-  intro x hx
-  exact (List.mem_singleton.mp hx) ▸ h s p
 
-theorem nil (k : Nat) : Closed k [] := fun _ h => (List.not_mem_nil h).elim
 
 end SparseLayers
 
@@ -5037,19 +4925,8 @@ namespace SparsePick
 
 open LayerCredit SparseLayers
 
-def pick (whole : List State) (ids : List Nat) : List State :=
-  ids.filterMap fun i => whole[i]?
 
-theorem picked {k : Nat} {whole : List State} (ids : List Nat) (h : Closed k whole) :
-    Closed k (pick whole ids) := by
-  intro s hs
-  obtain ⟨i,_,hit⟩ := List.mem_filterMap.mp hs
-  obtain ⟨hi,eq⟩ := List.getElem?_eq_some_iff.mp hit
-  exact h s (eq ▸ List.getElem_mem hi)
 
-theorem block {a b k : Nat} {ss whole : List State} (ids : List Nat)
-    (goal : noGoal ss = true) (aligned : gen a b (k+1) ss = pick whole ids) (h : Closed (k+1) whole) :
-    Closed (k+2) ss := transfer goal aligned (picked ids h)
 
 def mk (a b : Nat) (masks : List Nat) (bank : List Nat) (code : Nat) :
     State := ⟨code.testBit 0,CreditWords.pool a b bank, masks.zipIdx.map
@@ -5061,15 +4938,10 @@ namespace SparseCode
 
 open SparsePick LayerCredit
 
-def digits (w n : Nat) : List Nat :=
-  (List.range (n.log2 / w)).map fun i => (n >>> (i*w)) % (1 <<< w)
 
 def table (bits : Nat) (ws : List Nat) : Nat :=
   ws.foldr (fun w tail => w ||| (tail <<< bits)) 0
 
-def state (a b : Nat) (masks : List Nat) (contents width rows code : Nat) : State :=
-  let ds := (digits width rows).map fun i => (contents >>> (i*(a+b))) % (1 <<< (a+b))
-  mk a b masks ds code
 
 end SparseCode
 
@@ -5241,42 +5113,7 @@ theorem advance_eq (parent child : Bool) (p c : List Nat) (cs : List Credit) :
       | cons head tail => rfl
   · rfl
 
-def scan (a b : Nat) : Nat → Bool → List Nat → List Credit → Bool
-  | 0,u,ws,cs => accepts 0 ws cs && nopt 0 u ws
-  | 1,u,ws,cs => accepts 1 ws cs && nopt 1 u ws
-  | k+2,u,ws,cs =>
-    if !accepts (k+2) ws cs then false else
-    if k < 2 then nopt (k+2) u ws else if kill a b ws then false else
-      let cache := frames ws cs
-      stepF u (k+1)
-        (fun ls => scan a b (k+1) true ls (advance u true ws ls cs cache))
-        (fun ls => scan a b (k+1) false ls (advance u false ws ls cs cache)) ws
 
-theorem complete (a b k : Nat) {u : Bool} {ws : List Nat} {cs : List Credit}
-    (nd : ws.Nodup) (run : live bopP uopP M60 k u ws.toFinset) (valid : Valid u ws cs) :
-    scan a b k u ws cs = true := by
-  induction k generalizing u ws cs with
-  | zero => simpa [scan,accepted nd run valid] using nopt_complete 0 u ws nd run
-  | succ k ih =>
-    cases k with
-    | zero => simpa [scan,accepted nd run valid] using nopt_complete 1 u ws nd run
-    | succ k =>
-      rw [scan,accepted nd run valid]
-      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      split
-      · exact nopt_complete _ _ _ nd run
-      · rw [noKill run]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [stepF_eq]
-        by_cases goal : ws = [M60]
-        · simp [goal]
-        · obtain ⟨c,mem,nd',run'⟩ := step_kidsL nd run goal
-          simp only [Bool.or_eq_true,List.any_eq_true]
-          refine Or.inr ⟨c,mem,?_⟩
-          cases c with
-          | mk flag bank =>
-            cases flag <;> simp only [Bool.cond_false,Bool.cond_true,advance_eq] <;>
-              exact ih nd' run' (EmitCredit.advanced valid)
 
 end FastCredit
 
@@ -5329,7 +5166,7 @@ end SparseFast
 
 namespace SM0b169f18b
 open CreditWords CounterCore ChainWide
-def bank := pool 5 3 [66,140,144,42]
+def bank := [pword 112 18724,pword 8064 37448,pword 57344 37448,pword 7280 56173]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 3 6 bank = true := FastStream.checked (by decide +kernel)
@@ -5338,7 +5175,7 @@ end SM0b169f18b
 
 namespace SM3fe46e011
 open CreditWords CounterCore ChainWide
-def bank := pool 6 5 [392,530,1052,1056,322]
+def bank := [pword 2031616 415641996,pword 65013696 554189328,pword 67106816 1108378656,pword 2080374784 1108378656,pword 1984 1801115317]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 6 5 8 bank = true := FastStream.checked (by decide +kernel)
@@ -5347,7 +5184,7 @@ end SM3fe46e011
 
 namespace SM864e94ee1
 open CreditWords CounterCore ChainWide
-def bank := pool 5 4 [66,136,268,272,34]
+def bank := [pword 480 279620,pword 122880 559240,pword 130560 1118480,pword 1966080 1118480,pword 480 1957341]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 4 7 bank = true := FastStream.checked (by decide +kernel)
@@ -5356,7 +5193,7 @@ end SM864e94ee1
 
 namespace SMf5f5610d9
 open CreditWords CounterCore ChainWide
-def bank := pool 6 5 [132,774,1048,1568,336]
+def bank := [pword 63488 138547332,pword 65472 831283992,pword 67043328 1108378656,pword 2080374784 1662567984,pword 65011712 1801115317]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 6 5 8 bank = true := FastStream.checked (by decide +kernel)
@@ -5366,7 +5203,7 @@ end SMf5f5610d9
 namespace Sparse2042
 open CreditWords CreditStart CounterCore
 open OneNotParam.Table124760 OneNotParam.Projection124760 PaidStep
-def bank := pool 8 8 [2752,3084,4208,37890,57472,16680]
+def bank := [pword 36892925197465681920 1446803456761533460,pword 8589803520 1736164148113840152,pword 144115179485921280 2314885530818453536,pword 130560 21412691160070695208,pword 36749372959343247360 32408397431458349504,pword 560759486545920 27489265678469135741]
 def book : List Chart := [
   ⟨packed 8 8 29683,[0,56,32,40,48,8],[329,324,330,325,328],SM3fe46e011.m⟩,
   ⟨packed 8 8 8031,[0,16,24,32,48,8],[325,324,327,326,328],SMf5f5610d9.m⟩,
@@ -5391,14 +5228,14 @@ end Sparse2042
 
 namespace FastIndexP2042
 open SparseIndex LayerCredit
-def d := SparseCode.table 16 [136,192,3788,4192,5120,5160,6896,7232,7292,7872,7932,19432,20460,20856,21800,23544,23932,38002,40062,40642,40654,40690,54570,54650,57322,57768,60392,61420,61944,62592,62890,62970,64504,65020,65514]
+def d := SparseCode.table 60 [27037867112923272,288704271074017281,585182210607053852,383515254341944510,900320194436291576,191947422487407657,639978301734353621,1101146737109552830,1007957463321474474,1048239]
 def v10 (_ : Nat) : State := ⟨true,Sparse2042.bank,CreditStart.entries Sparse2042.book⟩
 def v9 (i : Nat) : State := nextState 8 8 4 6 6 d v10
-  ((SparseCode.table 17 [125005,129239,113279,129663,129391,125189,129591,129447,113359,129743,31531,97067] >>> (17*(i % 32))) % (1 <<< 17))
+  ((SparseCode.table 60 [287924711679060045,1146412198402813949,914219315762298067,12424606] >>> (17*(i % 32))) % (1 <<< 17))
 def v8 (i : Nat) : State := nextState 8 8 4 6 7 d v9
-  (((if i < 32 then SparseCode.table 22 [127191,129239,111231,113279,127615,129663,127343,129391,125271,129367,129695,129423,129591,129447,113359,129743,31531,97067,490111,520559,518477,514615,514471,506559,506351,490191,326443,457515,651631,653679,649477,654007] else (if i < 64 then SparseCode.table 22 [653735,637711,654095,555819,621355,1044847,1042693,1030711,1030863,1014543,850731,981803,1304837,1243559,1227471,1243855,1293087,1211179,1440095,1436215,1436071,1423519,1439903,1440351,1440271,1424079,1440463,1342251,1407787,1825191,1817295,1800943] else SparseCode.table 22 [1637163,1768235,1997611,2226975,2226935,2177835,2521899,2685791,2685847,2669535,2685919,3013471,3013527,2997215,3013599])) >>> (22*(i % 32))) % (1 <<< 22))
+  (((if i < 32 then SparseCode.table 60 [803875483367370967,719484296870404033,506626079240679550,142601194477198997,1038574469494859324,193794094491422471,898371301508038779,1110379744367606875,715824860382468721,776021198418689147,179681958038543340,2743104825605] else (if i < 64 then SparseCode.table 60 [1130670064015112615,413372059559578313,1098571394986300412,935388892565928876,1038594186854263980,140947167899209547,963653723149226939,496096754235964045,724894725372348917,780805878842080607,501704774113776108,7553704245967] else SparseCode.table 60 [554706634683251499,913702612904101854,550544706630760526,647356862353543097,1078592300616510846,771481526])) >>> (22*(i % 32))) % (1 <<< 22))
 def v7 (i : Nat) : State := nextState 8 8 4 6 7 d v8
-  (((if i < 96 then (if i < 32 then SparseCode.table 25 [125495,125351,121535,121327,113359,31531,97067,488063,326443,588119,588175,588471,588199,580367,588559,539435,572203,913775,911703,899855,817963,883499,1169975,1170127,1161999,1080107,1145643,1375019,1700183,1669543,1661647,1669839] else (if i < 64 then SparseCode.table 25 [1694495,1653547,2013903,1997611,2222647,2222503,2209951,2210511,2128683,2194219,2570399,2423595,2685739,3046187,3210027,3570475,3797791,3750699,4094763,4256607,4258655,4257823,4258687,4258711,4242399,4258783,4584287,4570079,4782891,5171623,5159631,5143339] else SparseCode.table 25 [5307179,5569323,5929771,6093611,6454059,6716203,6943583,6937495,6929439,6912991,7467269,7436711,7420715,7764779,7989671,7977215,7977743,7895851,7961387,8190763,8551211,8771703,8731435,9033847,9075499,9239391,9239447,9223263,9239647,9550943,9886415,9861931])) else (if i < 128 then SparseCode.table 25 [10201655,10025771,10287915,10648363,10868855,10910507,11123679,11107423,11725223,11713231,11696939,12794667,12958687,13318303,13171499,13490335,13490895,13482735,13400875,13466411,13752479,13712171,14014783,13982651,13990843,14014927,13925163,13990699,14343099,14367327,14220075,14482219] else (if i < 160 then SparseCode.table 25 [14792863,14842667,15067895,14997695,15005887,15063231,15022891,15325375,15366955,15530847,15526807,15531071,15514591,15530975,15854487,15842271,16153387,16415531,16677675,16890847,16874495,17415135,17684599,17775403,18037547,18152287,18152343,18709399,18693087,18709471,18725855,18725983] else SparseCode.table 25 [18937919,18987999,19201119,19201015,19839967,20102111]))) >>> (25*(i % 32))) % (1 <<< 25))
+  (((if i < 96 then (if i < 32 then SparseCode.table 60 [791511840592095799,124639542588702838,1116996932486522208,1092932492495698835,20219710199446545,881599100943399335,629143869624517182,541410888955866592,1109399294029360600,40205258775387162,913141066827414287,716449518296859742,542216135218509025,52182] else (if i < 64 then SparseCode.table 60 [809577516851911455,137983277185468334,542804872173270242,1109400668418936278,83274092742081602,913207037526604587,716950967539829822,1121289426000373091,1081959091627231130,146328200105819265,971794520654003167,647158400210145660,401856878975202532,160729] else SparseCode.table 60 [913291699924564779,178784088886711966,836117947126605158,1115738889352597212,255523451924911314,476516203350801195,701170921058049658,404865241660220775,796829441290659801,310400628317531403,1035012036914477867,935727578418750270,406932224789154792,308185])) else (if i < 128 then SparseCode.table 60 [913441233510836791,421217755968415550,1128836667316069738,529713016585145314,439621422603349349,913551712554695647,998338308374245950,410705847605747180,532952104549379033,480440244402191778,913575087378365371,782425027400545566,411585456936274925,452569] else (if i < 160 then SparseCode.table 60 [855056066568894623,358246668541344122,1133023414453999598,1111244137102266053,533643552034282969,1035223147448417247,467014784482524282,1134800225287759215,539288565196525022,610758214574792211,1035311104086194987,953601550281590078,1136999441890245617,585186] else SparseCode.table 60 [107597622690248767,1061687957447756095,643267570]))) >>> (25*(i % 32))) % (1 <<< 25))
 set_option maxHeartbeats 0 in
 theorem b7_0 : range 7 v7 0 40 := base (a := 8) (b := 8) (len := 40) (by decide +kernel)
 set_option maxHeartbeats 0 in
@@ -5553,13 +5390,6 @@ theorem child {u : Bool} {k : Nat} {ws : List Nat} {c : Bool × List Nat} (h : c
     rw [List.mem_append] at h
     exact h.elim (outer (by simp) (by simp)) (fun h => hu ▸ unary (by simp) (by simp) h)
 
-theorem positive {u : Bool} {k : Nat} {p : List Nat} {c : Bool × List Nat} {w : Nat}
-    (h : c ∈ kidsL u k p) (inChild : w ∈ fresh p c.2) : generated u c.1 p w = true := by
-  obtain ⟨z,g,rest⟩ := child h
-  obtain ⟨cw,pw⟩ := List.mem_filter.mp inChild
-  rcases rest w cw with eq | mem
-  · exact eq ▸ g
-  · simp [mem] at pw
 
 end GateOrigin
 
@@ -5608,43 +5438,7 @@ theorem advance_eq {u : Bool} {k : Nat} {p : List Nat} {c : Bool × List Nat}
     · simp [eq,gate]
   · rfl
 
-def scan (a b : Nat) : Nat → Bool → List Nat → List Credit → Bool
-  | 0,u,ws,cs => FastCredit.accepts 0 ws cs && nopt 0 u ws
-  | 1,u,ws,cs => FastCredit.accepts 1 ws cs && nopt 1 u ws
-  | k+2,u,ws,cs =>
-    if !FastCredit.accepts (k+2) ws cs then false else
-    if k < 2 then nopt (k+2) u ws else if kill a b ws then false else
-      let cache := frames ws cs
-      stepF u (k+1)
-        (fun ls => scan a b (k+1) true ls (advance u true ws ls cs cache))
-        (fun ls => scan a b (k+1) false ls (advance u false ws ls cs cache)) ws
 
-theorem complete (a b k : Nat) {u : Bool} {ws : List Nat} {cs : List Credit}
-    (nd : ws.Nodup) (run : live bopP uopP M60 k u ws.toFinset) (valid : Valid u ws cs) :
-    scan a b k u ws cs = true := by
-  induction k generalizing u ws cs with
-  | zero => simpa [scan,FastCredit.accepted nd run valid] using nopt_complete 0 u ws nd run
-  | succ k ih =>
-    cases k with
-    | zero => simpa [scan,FastCredit.accepted nd run valid] using nopt_complete 1 u ws nd run
-    | succ k =>
-      rw [scan,FastCredit.accepted nd run valid]
-      simp only [Bool.not_true,Bool.false_eq_true,↓reduceIte]
-      split
-      · exact nopt_complete _ _ _ nd run
-      · rw [noKill run]
-        simp only [Bool.false_eq_true,↓reduceIte]
-        rw [stepF_eq]
-        by_cases goal : ws = [M60]
-        · simp [goal]
-        · obtain ⟨c,mem,nd',run'⟩ := step_kidsL nd run goal
-          simp only [Bool.or_eq_true,List.any_eq_true]
-          refine Or.inr ⟨c,mem,?_⟩
-          have v : Valid c.1 c.2 (advance u c.1 ws c.2 cs (frames ws cs)) := by
-            rw [advance_eq mem nd']
-            exact EmitCredit.advanced valid
-          cases c with
-          | mk flag ls => cases flag <;> exact ih nd' run' v
 
 end GateCredit
 
@@ -5756,7 +5550,7 @@ end SemanticStart
 
 namespace Q3_3_278_2_2_5
 open CreditWords CounterCore ChainWide
-def bank := pool 4 5 [74,100,261,392]
+def bank := [pword 2033600 270600,pword 63488 405900,pword 2033601 1082400,pword 2031616 1623600]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 4 5 5 bank = true := FastStream.checked (by decide +kernel)
@@ -5765,7 +5559,7 @@ end Q3_3_278_2_2_5
 
 namespace Q3_4_2154_2_3_7
 open CreditWords CounterCore ChainWide
-def bank := pool 5 7 [274,396,1029,2120,3600]
+def bank := [pword 68182638336 4328785936,pword 536838144 6493178904,pword 68715314945 17315143744,pword 532676608 35712483972,pword 68182605824 60603003104]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 7 7 bank = true := FastStream.checked (by decide +kernel)
@@ -5774,7 +5568,7 @@ end Q3_4_2154_2_3_7
 
 namespace Q4_4_33830_3_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 5 11 [900,4688,7176,18437,33034,57360]
+def bank := [pword 17171480576 985643689820216,pword 72022409665839104 5139427811205412,pword 35167192219648 7885149518561728,pword 72057576866443265 20276098762015872,pword 35167200604160 36328010281945104,pword 72022409665839104 63081196148493824]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 11 8 bank = true := FastStream.checked (by decide +kernel)
@@ -5783,7 +5577,7 @@ end Q4_4_33830_3_3_8
 
 namespace Q4_4_42574_3_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 8 8 [1105,3592,10372,12336,32810,49344]
+def bank := [pword 36749933718863347201 578721382704613384,pword 8556380160 2025524839466146844,pword 36749372959376670720 5787213827046133840,pword 562941363486720 6944656592455360608,pword 560759486676480 18519084246547628288,pword 36892925197465681920 27778626369821442432]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 8 8 8 bank = true := FastStream.checked (by decide +kernel)
@@ -5792,7 +5586,7 @@ end Q4_4_42574_3_3_8
 
 namespace Q3_4_1070_2_3_7
 open CreditWords CounterCore ChainWide
-def bank := pool 5 7 [146,456,1033,2308,3600]
+def bank := [pword 68182638336 2164392968,pword 532676608 7575375388,pword 68186799873 17315143744,pword 4161536 38959073424,pword 68182605824 60603003104]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 7 7 bank = true := FastStream.checked (by decide +kernel)
@@ -5867,10 +5661,6 @@ theorem bare (a b k : Nat) (s : State) (check : FastStream.scan a b k s.flag s.b
   rw [← FastStream.same,ChainWide.reducedComplete a b k _ _ nd run] at check
   cases check
 
-theorem one {k i : Nat} {f : Nat → State} (v : point k (f i)) : range k f i (i+1) := by
-  intro j hl hr
-  have e : j=i := by omega
-  exact e ▸ v
 
 end HybridTools
 
@@ -5918,7 +5708,7 @@ end Fast3039Hybrid
 namespace Q34350Strong
 open CreditStart CreditWords CounterCore
 open OneNotParam.Table124760 OneNotParam.Projection124760
-def bank := pool 7 9 [1800,5188,6192,16409,33314,57408]
+def bank := [pword 137170518016 505390248594782236,pword 18410715276958498816 1443972138842234960,pword 36028659580010496 1732766566610681952,pword 18446673705233808385 4620710844295151872,pword 35958428275309568 9385818902474527240,pword 18410715276690587648 16172487955033031552]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 def c0 : Machine := ⟨5,5,7,pool 5 5 [193,262,336,536,644],FastStream.checked (by decide +kernel)⟩
@@ -6117,16 +5907,16 @@ end Better3066
 
 namespace GateFirstIndex3066
 open SparseIndex LayerCredit
-def d := SparseCode.table 30 [33030159,58467329,58720510,83431489,94441550,100208719,132461632,134034497,209192705,211883840,217651009,226494222,234428239,234883056,256124672,259794689,268252993,276333093,294683182,301498927,347181668,351900261,401978980,402503269,470845220,477660965,486119269,502896495,528262949,536721253,696385679,748884169,830486542,838350863,965903023,1006649088,1014513409,1018401517,1022967617,1040203760,1048068081,1061437184,1065107201,1073561409]
+def d := SparseCode.table 60 [62778816517898255,89583879236616446,107598292814205006,143918445420164160,227508541046916865,243196319273391937,252203761210562383,278952423488497408,296710399577634625,323732008105706030,377850028459397732,432184594624001636,512884556283545380,539981000310626149,576300057704048421,804108254283169935,900172385620080654,1080881228842959535,1093500303442460417,1116910283617025857,1139709499057651697,1152727786540777217]
 def v13 (_ : Nat) : State := ⟨true,Better3066.bank,Better3066.fund⟩
 def v12 (i : Nat) : State := nextState 14 16 8 6 9 d v13
-  ((SparseCode.table 24 [16711713,16450065,16189089,16713377,16715905,14623361,16614411,16681007,15701519,16684559,14656525,12565799,8372525,16620107,16485387,16489547,15700623,14657677,12566183,14659789,8373965] >>> (24*(i % 32))) % (1 <<< 24))
+  ((SparseCode.table 60 [477939021788413985,1148708313226682224,589968819785507457,1146554228364345320,84934787128599565,1132867236506417148,616412136779521099,1007413080611257850,8373965] >>> (24*(i % 32))) % (1 <<< 24))
 def v11 (i : Nat) : State := nextState 14 16 8 6 9 d v12
-  (((if i < 32 then SparseCode.table 29 [16581643,15668751,12533031,8339757,14591629,25068555,25102383,24614415,25105935,24093709,23051559,20955437,25074251,25005739,25009867,24613519,24094861,23051943,24096973,20956877,41845771,41880111,41391631,41883151,40870925,39828775,37732653,41851467,41782811,41786443,41391247,41915535] else (if i < 64 then SparseCode.table 29 [40872589,40874189,37734093,66783279,66685963,65770127,64727181,64465549,83301903,83270219,83730011,74958541,80720589,81769165,92177419,92211247,91723279,92214799,90160423,88064301,92183115,92113931,92118091,91722383,90160807,88065741,116299279,115254285,113163559,108970285,133794827,132878991] else SparseCode.table 29 [148808717,142524717,167156299,165130445,158844621,180272423,199214285,218055345,232239309,225953485,251596465,249276557,247185063,249539789,265793741,259507917,280477351,297254567,316656333,352274609,352177755,352047963])) >>> (29*(i % 32))) % (1 <<< 29))
+  (((if i < 32 then SparseCode.table 60 [873103225110987787,937868065732808521,847517891070650984,67760475089533984,332191000688688918,741697550316754927,554720087904753641,759086042166298102,1063751300435730799,1045973151004387419,1001351374259379751,502785575863650185,648242043779785954,179455807114760792,620904265438410902,20957767] else (if i < 64 then SparseCode.table 60 [310174539318274701,801597034402410931,236394059881486528,68094770631634594,679092274132743958,201856858165165927,72842367871896827,675806848474387962,1077658490085959031,1052236106672204119,1109876496175470167,431195967841716117,845084897624775077,486033785926000745,720121854106108506,66439495] else SparseCode.table 60 [941208503402275853,958912155686381202,240236119392222316,925067104425574163,776218894618449840,1055943330349432771,879149428690840507,858630327825252190,1093026944281538743,994833344711986359,180248557391])) >>> (29*(i % 32))) % (1 <<< 29))
 def v10 (i : Nat) : State := nextState 14 16 8 6 9 d v11
-  (((if i < 64 then (if i < 32 then SparseCode.table 31 [7284365,24061581,40838797,40879309,91690511,91169805,90127655,88031533,108826283,108368527,124724237,121585965,142285387,141275341,138135245,157236519,175097037,208384205,205244109,225290381,225423053,238798541,242202829,257670823,274448039,292539085,327077467,327013883,343348751,342828045,341785895,339689773] else SparseCode.table 31 [360484379,360619083,360027279,360551567,360421519,359641293,376382477,373244205,393943627,393974927,393194125,392933581,389793485,408894759,426755277,460302989,460042445,456902349,476949133,477864143,478126287,477081293,477081805,473941709,494638223,493857421,493596877,490456781,511549531,510637261,534229197,533705933]) else (if i < 96 then SparseCode.table 31 [578735707,578671451,578800831,611166861,611298509,678146765,678408909,694923981,695186125,712754893,718779085,719304909,729730651,729666395,746436699,779556367,777993511,775897389,796691467,796234383,809451821,830151243,826001101,876332749,895336103,896511741,909887181,928759463,964611675,964547419,1013957837,1031750321] else SparseCode.table 31 [1048514225,1047506125,1098859185,1149192369,1149161051,1233078449,1256040589,1253949095,1255910605,1256172749,1256173261,1282387149,1282394829,1308569265,1333741745,1349503693,1405013595,1409207899,1409143643,1409144155,1426018481,1442796721])) >>> (31*(i % 32))) % (1 <<< 31))
+  (((if i < 64 then (if i < 32 then SparseCode.table 60 [51671851749811853,351150590639512116,826727639114932464,569746727755532738,777231053639035658,1045497147267494963,974581301382525159,550813608258520117,605323412575687358,79429746944140125,461855335008808373,352296643229851107,472978835279624061,454295361487076950,668627730886015679,366989810486186502,679379546] else SparseCode.table 60 [774423584259739163,791271369799520828,827965693507504370,569746746075841354,993685383719570220,531875958427890875,714165185160205037,383270357122108463,245054116568315615,116655669711788510,462120313555226484,695555368739026903,476673013559361421,753700666084130132,713778783985301721,573624232676153958,1067411866]) else (if i < 96 then SparseCode.table 60 [89765974558821979,638197344675771133,242515338149416148,970061356892730196,1000756420115877202,1112840643757684051,1052393946432779611,198698378804516286,42412970577714414,368941067378979322,169733757779439282,697018842338606477,1059856360749430669,1069867811644079479,835396727261067220,1088728937841748397,2063500642] else SparseCode.table 60 [1096580771059011249,648115250876189381,863078747399316920,556147217927906148,1141212577039961493,1106085794608264790,681605704887097741,673767393153804031,517302348676833503,772173784691941366,400063855777710010,2817962])) >>> (31*(i % 32))) % (1 <<< 31))
 def v9 (i : Nat) : State := nextState 14 16 8 6 9 d v10
-  (((if i < 32 then SparseCode.table 31 [104318157,137866957,239029851,389532365,506971341,540909775,541040847,540520141,540520653,561681551,560705741,574529627,574076109,594260173,611037389,611301069,674736781,694924493,742346331,742378687,826264767,843030735,862695629,862960333,886812365,886550733,886029005,930863103,946582733,994036927,1013691597,1013955277] else SparseCode.table 31 [1080020159,1379380989,1446989403,1480044285,1617800397,1617931469,1617931981,1635724977,1667190363,1669287515,1686065329,1735240909,1735371981,1735372493,1735379661,1803497137]) >>> (31*(i % 32))) % (1 <<< 31))
+  (((if i < 32 then SparseCode.table 60 [296067035861337293,1040214528559495532,138774284095737042,501546249366287312,957656624224324928,954963806281479435,974583069997323335,493611567270810037,749471345041819871,684178795043572573,466988962837530617,697172750344200144,483252603852349301,1068266716555296134,830557119994362623,1088443064833271391,2027910554] else SparseCode.table 60 [656355110105894079,31347056526047598,251469776950054107,1145557216710603632,1127920686259395522,817855858666030875,970084227037846765,420587232038187959,55038]) >>> (31*(i % 32))) % (1 <<< 31))
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem b9_0 : range 9 v9 0 10 := base (a := 14) (b := 16) (len := 10) (by decide +kernel)
@@ -6378,30 +6168,9 @@ theorem invalid {m T k t cap quota : Nat} {S : Finset Nat} (f : Witness)
     obtain ⟨⟨mp,mq,hp,hq⟩,⟨mr,ms,hr,hs⟩,all⟩ := cf
     exact chainSol mp mq mr ms hp hq hr hs live.1.sol (ht.trans hu) all
 
-def signature (p : Nat) (ws : List Nat) : Nat := enc (ws.map fun w => w.testBit p)
 
-def ordered (x y : Nat) : Bool := Nat.beq (x &&& y) x
 
-def findWitness (ys ns : List Nat) (ws : List Nat) (mono : Bool) : Option Witness := Id.run do
-  let ps := ys.map fun i => (i,signature i ws)
-  let qs := ns.map fun i => (i,signature i ws)
-  let mut edges : List ((Nat × Nat) × (Nat × Nat)) := []
-  for p in ps do
-    for q in qs do
-      if p.2 == q.2 then return some (.identical p.1 q.1)
-      if ordered p.2 q.2 then
-        if mono then return some (.monotone p.1 q.1)
-        edges := (p,q) :: edges
-  for e in edges do
-    for f in edges do
-      if ordered e.2.2 f.1.2 then return some (.alternating e.1.1 e.2.1 f.1.1 f.2.1)
-  return none
 
-def excluded (m T cap quota : Nat) (S : Finset Nat) (ys ns : List Nat) : Bool :=
-  if cap+1 < S.card then true else
-  match findWitness ys ns (S.sort (· ≤ ·)) (quota == 0 || cap < S.card) with
-  | none => false
-  | some f => decide (confirms m T cap quota S f)
 
 end PaidGuard
 
@@ -6423,7 +6192,7 @@ def bank : List Nat := [word 68182638336 2164392968,word 532676608 7575375388,wo
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-theorem checked : goodBank 5 7 7 bank = true := StrictSearch.tested (by decide +kernel)
+theorem checked : goodBank 5 7 7 bank = true := Q3_4_1070_2_3_7.checked
 def machine : Machine := ⟨5,7,7,bank,checked⟩
 end K3_4_1070_2_3_7
 
@@ -6434,7 +6203,7 @@ def bank : List Nat := [word 68182638336 4328785936,word 536838144 6493178904,wo
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-theorem checked : goodBank 5 7 7 bank = true := StrictSearch.tested (by decide +kernel)
+theorem checked : goodBank 5 7 7 bank = true := Q3_4_2154_2_3_7.checked
 def machine : Machine := ⟨5,7,7,bank,checked⟩
 end K3_4_2154_2_3_7
 
@@ -7416,7 +7185,7 @@ end Closed3071
 
 namespace Q2_2_6_1_1_3
 open CreditWords CounterCore ChainWide
-def bank := pool 2 2 [10,9]
+def bank := [pword 24 20,pword 25 20]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 2 2 3 bank = true := FastStream.checked (by decide +kernel)
@@ -7425,25 +7194,20 @@ end Q2_2_6_1_1_3
 
 namespace Q2_3_10_1_2_4
 open CreditWords CounterCore ChainWide
-def bank := pool 2 4 [17,40,50]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-theorem checked : goodBank 2 4 4 bank = true := FastStream.checked (by decide +kernel)
-def m : Machine := ⟨2,4,4,bank,checked⟩
 end Q2_3_10_1_2_4
 
 namespace Q3_3_142_2_2_6
 open CreditWords CounterCore ChainWide
-def bank := pool 4 5 [41,100,322,392]
+def bank := [pword 65473 135300,pword 63488 405900,pword 1984 1353000,pword 2031616 1623600]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-theorem checked : goodBank 4 5 6 bank = true := FastStream.checked (by decide +kernel)
+theorem checked : goodBank 4 5 6 bank = true := K3_3_142_2_2_6.checked
 def m : Machine := ⟨4,5,6,bank,checked⟩
 end Q3_3_142_2_2_6
 
 namespace Q3_4_1086_2_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 6 6 [162,408,1041,2308,3616]
+def bank := [pword 135291477888 4363141380,pword 2146959360 13089424140,pword 135325024129 34905131040,pword 516096 78536544840,pword 135291469824 122167958640]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 6 6 8 bank = true := FastStream.checked (by decide +kernel)
@@ -7452,7 +7216,7 @@ end Q3_4_1086_2_3_8
 
 namespace Q3_4_1336_2_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 5 7 [400,774,1092,2561,3096]
+def bank := [pword 68182605824 6493178904,pword 4194048 12986357808,pword 4161536 18397340228,pword 68719476481 43287859360,pword 68715282432 51945431232]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 7 8 bank = true := FastStream.checked (by decide +kernel)
@@ -7461,16 +7225,11 @@ end Q3_4_1336_2_3_8
 
 namespace Q3_4_2419_3_3_7
 open CreditWords CounterCore ChainWide
-def bank := pool 7 5 [540,832,1034,3168,387,2192]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-theorem checked : goodBank 7 5 7 bank = true := FastStream.checked (by decide +kernel)
-def m : Machine := ⟨7,5,7,bank,checked⟩
 end Q3_4_2419_3_3_7
 
 namespace Q4_4_34606_3_3_9
 open CreditWords CounterCore ChainWide
-def bank := pool 8 8 [3592,4208,6276,16425,33858,57472]
+def bank := [pword 8556380160 2025524839466146844,pword 144115179485921280 2314885530818453536,pword 36749372959376670720 3472328296227680304,pword 36892927387932556801 9259542123273814144,pword 143552238122565120 19097805629252241672,pword 36749372959343247360 32408397431458349504]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 8 8 9 bank = true := FastStream.checked (by decide +kernel)
@@ -7479,7 +7238,7 @@ end Q4_4_34606_3_3_9
 
 namespace Q4_4_43134_3_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 9 7 [1080,1348,4241,14400,40994,49536]
+def bank := [pword 8796088827904 290499906672591364,pword 18303745989451677696 290499906672591364,pword 18303754717357932289 1161999626690365456,pword 1117103813820416 4066998693416279096,pword 8727373577984 11619996266903654560,pword 18445618173802708992 13943995520284385472]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 9 7 8 bank = true := FastStream.checked (by decide +kernel)
@@ -7488,7 +7247,7 @@ end Q4_4_43134_3_3_8
 
 namespace Q4_4_51822_3_3_8
 open CreditWords CounterCore ChainWide
-def bank := pool 9 7 [2372,3096,8338,12384,32809,49536]
+def bank := [pword 18303745989451677696 580999813345182728,pword 68715282432 871499720017774092,pword 142989356351651584 2323999253380730912,pword 1125831187365888 3485998880071096368,pword 18446735345803329281 9295997013522923648,pword 18445618173802708992 13943995520284385472]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 9 7 8 bank = true := FastStream.checked (by decide +kernel)
@@ -7499,23 +7258,6 @@ namespace Credit3578
 open CreditWords CreditStart CounterCore
 open OneNotParam.Table124760 OneNotParam.Projection124760 PaidStep
 def bank := pool 14 11 [98416,337928,394112,1085698,3673088,8389793,18874948,29372416]
-def book : List Chart := [
-  ⟨packed 14 11 3786846,[22,33,11,44,66,121],[324,326,325,329,331,330],Q3_4_1086_2_3_8.m⟩,
-  ⟨packed 14 11 33084535,[0,22,11,110,44,55,66,132],[324,329,331,330,325,332,333,334],Q4_4_34606_3_3_9.m⟩,
-  ⟨packed 14 11 2083098,[44,11,88,33,121],[324,327,329,330,325,328,326],Q3_4_1336_2_3_8.m⟩,
-  ⟨packed 14 11 508186,[11,33,44,88],[324,325,326,327,328],Q3_3_142_2_2_6.m⟩,
-  ⟨packed 14 11 32403085,[0,33,22,143,110,121,77,99],[324,332,333,334,329,331,327,328],Q4_4_42574_3_3_8.m⟩,
-  ⟨packed 14 11 32074877,[0,22,33,44,55,66,143,110,121],[324,326,332,333,334,329,331],Q4_4_43134_3_3_8.m⟩,
-  ⟨packed 14 11 13000841,[0,33,77,143],[324,327,328,332,333],Q3_3_278_2_2_5.m⟩,
-  ⟨packed 14 11 21389836,[22,33,99,143],[324,327,328,332,334],Q3_3_278_2_2_5.m⟩,
-  ⟨packed 14 11 475160,[44,33],[324,327,326,328],Q2_3_10_1_2_4.m⟩,
-  ⟨packed 14 11 33051655,[0,11,22,110,132],[324,329,330,331,332,333,334],Q3_4_1070_2_3_7.m⟩,
-  ⟨packed 14 11 25066254,[11,33,22,121,132,143,88,99],[324,329,330,331,332,334,327,328],Q4_4_42574_3_3_8.m⟩,
-  ⟨packed 14 11 14581131,[0,11,33,77,88,110,121,132,143],[324,327,328,329,330,332,333],Q4_4_51822_3_3_8.m⟩,
-  ⟨packed 14 11 3033612,[22,33,99,121],[324,327,328,329,331],Q3_3_278_2_2_5.m⟩,
-  ⟨packed 14 11 81944,[33,44],[324,326],Q2_2_6_1_1_3.m⟩,
-  ⟨packed 14 11 1984778,[11,33,88,121],[324,327,328,329,330],Q3_3_278_2_2_5.m⟩,
-  ⟨packed 14 11 28349543,[22,66,0,55,110,11,132],[331,334,333,325,330],Q3_4_2419_3_3_7.m⟩]
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -7681,7 +7423,7 @@ def m29 := model 5 3 6 [70,88,144,149] (by decide +kernel) (by decide +kernel)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 def m30 := model 3 5 6 [37,130,196,246] (by decide +kernel) (by decide +kernel)
-def dictionary := SparseCode.table 25 [98416,337928,394112,1085698,1423626,1479554,3673088,3710210,3771504,4067200,4104066,8389793,8488177,8882161,9475491,9541107,12160241,18874948,18973300,19366900,19960646,20026230,20450884,20488006,20549236,27363061,29372416,30454018,30847874,33045504,33078530]
+def dictionary := SparseCode.table 60 [1008817655513186416,412371871573541248,76001542294106177,139615543157179624,288271096644241532,472050096842835185,688190138026140709,740948366732576907,175309472001506335,703962546783720035,918151990185588,482873519487676428,35517802194894877]
 def make (words price : Nat) := SparsePick.mk 14 11 [3786846,33084535,2083098,508186,33456015,13000841,21389836,32074877,81944,3033612,25066254,14581131] (decode dictionary 5 words) price
 def v12 (_ : Nat) : State := ⟨true,Prime3578.bank,Prime3578.fund⟩
 set_option maxRecDepth 100000 in
@@ -7762,7 +7504,7 @@ end Dense3578
 
 namespace SM617aabb9d
 open CreditWords CounterCore ChainWide
-def bank := pool 5 3 [80,134,152,36]
+def bank := [pword 57344 18724,pword 1008 37448,pword 64512 37448,pword 896 56173]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 3 6 bank = true := FastStream.checked (by decide +kernel)
@@ -7772,7 +7514,7 @@ end SM617aabb9d
 namespace Sparse3834
 open CreditWords CreditStart CounterCore
 open OneNotParam.Table124760 OneNotParam.Projection124760 PaidStep
-def bank := pool 8 8 [3084,18048,28688,32992,34834,8520]
+def bank := [pword 8589803520 1736164148113840152,pword 36749372959343247360 10127624197330734220,pword 2190433320960 16204198715729174752,pword 36893485948395847680 18519084246547628288,pword 2190433451520 19676527011956855056,pword 143552246678814720 32119036740106042813]
 def book : List Chart := [
   ⟨packed 8 8 6431,[0,8,32,16,24],[328,324,327],SM617aabb9d.m⟩,
   ⟨packed 8 8 37555,[0,8,32,40,56],[328,325,331],SM617aabb9d.m⟩,
@@ -7797,14 +7539,14 @@ end Sparse3834
 
 namespace FastIndexP3834
 open SparseIndex LayerCredit
-def d := SparseCode.table 16 [24,144,1040,2056,2064,20108,26568,29016,30352,30680,32092,32412,32732,32784,32960,34816,34888,35040,35058,35870,36076,36094,41448,43336,43354,43514,44524,52882,59368,61402,61944,63216,63480,63834,63994,64862,65020,65170,65182,65266,65276,65498]
+def d := SparseCode.table 60 [578717018892533784,398142527351324928,899977170346479729,579847252546013161,644728194607908864,1047315512172265960,912536004796696737,1080211344191990494,674123742912246264,661993753987227567,792348756392451838,4093]
 def v10 (_ : Nat) : State := ⟨true,Sparse3834.bank,CreditStart.entries Sparse3834.book⟩
 def v9 (i : Nat) : State := nextState 8 8 4 6 6 d v10
-  ((SparseCode.table 17 [127145,127625,129673,129643,116997,121093,129901,125129,129225,55539,121075,129629,129753,129819] >>> (17*(i % 32))) % (1 <<< 17))
+  ((SparseCode.table 60 [243170361969209513,1147775455379129853,274070762209014884,285477176923205366] >>> (17*(i % 32))) % (1 <<< 17))
 def v8 (i : Nat) : State := nextState 8 8 4 6 7 d v9
-  (((if i < 32 then SparseCode.table 22 [119045,127853,127177,121075,129819,385285,389321,321779,387315,383581,383705,391679,391871,391963,392027,782955,772357,645363,768605,719359,784895,719551,785087,1034501,907507,1014365,1047133,1047229,1112427,1113085,1113279,1108283] else (if i < 64 then SparseCode.table 22 [1112379,1112669,1112793,1112859,1436525,1435849,1440959,1431867,1440059,1440539,1829065,1693939,1825011,1800987,1768379,1927411,1960247,1964637,1931993,1964957,1932059,1964991,2283763,2349367,2292507,2423115,2418989,2423085,2423389,2423773,2423871,2746669] else SparseCode.table 22 [2750765,2751069,2718425,2751453,2718491,2751551,3144363,3128025,3111707,3078971])) >>> (22*(i % 32))) % (1 <<< 22))
+  (((if i < 32 then SparseCode.table 60 [1084400476218315013,293894723716136129,221700904834601336,421888209689271951,1064756042658211836,23358689767021335,917509272445438921,858776578919939711,644928595843591154,1103375712106673373,305962547954794474,4648476933311] else (if i < 64 then SparseCode.table 60 [1129722078087412027,226691495590020816,817232828068263290,858157108480008083,1064780086762759117,249767521760820077,420995956357946857,571673305564020455,800391022175424311,821037414052343343,666241807966639076,11520367197247] else SparseCode.table 60 [553268197733300525,71661433678395241,846372607600802431,807133968305])) >>> (22*(i % 32))) % (1 <<< 22))
 def v7 (i : Nat) : State := nextState 8 8 4 6 8 d v8
-  (((if i < 96 then (if i < 32 then SparseCode.table 26 [64703,59707,63803,64283,649459,637723,621499,1173815,1145627,1700141,1669915,2686143,2686239,2683195,2685243,2681437,2681561,2685439,2685631,2685723,2685787,3240179,3273015,3271261,3238617,3275263,3275455,3242779,3731757,3730013,3730397,3734015] else (if i < 64 then SparseCode.table 26 [3734207,3734591,3734687,4321581,4319837,4287193,4320221,4323839,4324031,4291355,4291419,4839935,4848127,4848299,4840219,4831787,4848171,4832059,4848475,5372415,5372607,6019625,6011643,5929663,5962431,5995199,6535963,6519643,6912543,7469567,8118533,7989491] else SparseCode.table 26 [8100445,8116829,8043007,8059391,8108543,8515947,8518847,8486175,8510045,8485375,8518143,8485567,8518335,9040203,9038125,9034333,9034717,9009663,9042431,9009855,9042623,9043007,9010335,9615871,9632255,9681407,10812095,12185963,12188669,12154975,12156127,12171869])) else (if i < 128 then SparseCode.table 26 [12188253,12188349,12710219,12708141,12696157,12712541,12712637,12712925,12696639,12679199,12680319,14806013,14801055,14809693,15329595,15325789,15301055,15301887,15301659,15853883,15841885,15826235,16317021,16300761,16317469,16300827,16317759,16874201,16874267,17431211,17397823,17423065] else (if i < 160 then SparseCode.table 26 [17414939,17398587,18999611,18987803,18971579,19495707,20544283,22210803,22199067,22669613,22641983,23247643,23231419,24705629,24705949,24706013,24705983,24706111,25279193,25263005,25279259,25263039,25877209,25869083,25852731,27908573,30009645,30014045,29981661,29948063,30472587,30472797] else SparseCode.table 26 [30456797,30473181,30473245,30456895,30473279,30473535,31030335,31586987,31579101,31571007,31554655,32045503,32567403,32632939,33143513,33127389,33143579,33127487,34265817,34257691,34241339]))) >>> (26*(i % 32))) % (1 <<< 26))
+  (((if i < 96 then (if i < 32 then SparseCode.table 60 [265716384883866815,1049110031610151161,42709086724975625,810955459837535452,1094306091739670468,737551036525441187,651397517439636400,774348924478721709,647211071018812047,302287868743400642,575389187374348951,426835026609376382,64081136349949196,250585508539357] else (if i < 64 then SparseCode.table 60 [716322964915157695,1055479518983371004,296883330893964353,487549483006552060,468308492381390316,179768796609769767,797821626281210289,818268024422571938,142636432958145695,890510938920618565,791607667504619183,1003577467570165470,128326185690734360,536165673066757] else SparseCode.table 60 [1148962616161049181,837654051225893561,585410716954373243,1137191503941465212,1058284475608335847,179109104666276357,946449263831716562,720332254668692925,719097244857387167,903390223184891848,575496454821686911,560043553258939630,208820883555089710,816840313502943])) else (if i < 128 then SparseCode.table 60 [338587918320400989,839308935356006897,873605775592355009,561854581924425588,792435724463048160,612092961127789447,1097319851449291699,872355133593130907,124514454037515927,358311448727736015,895364187645947574,426545610280091182,299465929018514240,1169242116945983] else (if i < 160 then SparseCode.table 60 [266879977441049371,557237470495580649,258870893033057569,816606949688452045,1064773209992554404,1026424161376646538,1107391790426601941,781759635267227579,124723515405850651,975832896438726616,537487992422575814,570116337900022390,514503812329495922,2044994820045195] else SparseCode.table 60 [132649409783577565,1136023397910565116,979466910740839888,1143384056600717997,1040294232632821488,899623570899384227,828203798036721047,781794957078797233,755262794978746541,32]))) >>> (26*(i % 32))) % (1 <<< 26))
 set_option maxHeartbeats 0 in
 theorem b7_0 : range 7 v7 0 17 := base (a := 8) (b := 8) (len := 17) (by decide +kernel)
 set_option maxHeartbeats 0 in
@@ -7867,7 +7609,7 @@ end FastIndexP3834
 namespace Sparse3962
 open CreditWords CreditStart CounterCore
 open OneNotParam.Table124760 OneNotParam.Projection124760 PaidStep
-def bank := pool 8 8 [720,1052,6240,19458,57472,37128]
+def bank := [pword 36892927387899002880 289360691352306692,pword 2199023124480 578721382704613384,pword 144112989052600320 3472328296227680304,pword 130560 10995706271387654296,pword 36749372959343247360 32408397431458349504,pword 8556380160 15914838024376868061]
 def book : List Chart := [
   ⟨packed 8 8 42911,[0,56,16,24,32,8],[329,324,331,325,326],SM3fe46e011.m⟩,
   ⟨packed 8 8 8047,[0,40,48,16,24,8],[324,325,328,327,326],SMf5f5610d9.m⟩,
@@ -7892,14 +7634,14 @@ end Sparse3962
 
 namespace FastIndexP3962
 open SparseIndex LayerCredit
-def d := SparseCode.table 16 [80,136,192,720,1048,1756,3072,3152,3792,7292,7932,19486,19538,20178,20190,23678,37208,37848,38876,39272,56586,57306,57552,60544,61832,62424,62876,63452,63976,64504,64906,64926,65002,65020,65498]
+def d := SparseCode.table 60 [202662807874306128,360499078263488896,1017527765102940172,355191652807419073,566490211502546046,940686820162246281,933328079691743456,1134783542295646041,1007959602343378314,1047983]
 def v10 (_ : Nat) : State := ⟨true,Sparse3962.bank,CreditStart.entries Sparse3962.book⟩
 def v9 (i : Nat) : State := nextState 8 8 4 6 6 d v10
-  ((SparseCode.table 17 [129207,113087,129471,64039,129575,121125,129399,121445,113287,129671,31491,97027] >>> (17*(i % 32))) % (1 <<< 17))
+  ((SparseCode.table 60 [90044502399514807,1145567637107517309,869182701008579890,12419486] >>> (17*(i % 32))) % (1 <<< 17))
 def v8 (i : Nat) : State := nextState 8 8 4 6 7 d v9
-  (((if i < 32 then SparseCode.table 22 [227775,127527,129575,239909,256375,252383,64259,324135,326183,389671,391719,383269,391639,383589,375463,391847,293635,359171,651815,653863,782887,776485,768375,776805,768647,752295,588547,719619,907557,915831,916055,899775] else SparseCode.table 22 [916159,1235557,1227399,1243783,1292991,1211139,1439775,1440095,1436023,1423583,1439967,1440255,1342211,1637123,1923719,1931911,1915651,2226879,2177795,2521859,2685759,2685783,2677645,2669535,2685919,3013439,3005325,2997215,3013599]) >>> (22*(i % 32))) % (1 <<< 22))
+  (((if i < 32 then SparseCode.table 60 [1126586536985590207,539374875533003073,509971755426656502,430699697470721954,475488175022105748,13931541490738967,909483520068469883,1109174956877577865,758627192748611442,56570986415955131,251741767872097260,3773930797655] else SparseCode.table 60 [840049658109491903,868415912883954130,529143807875347614,430339328690708119,1063083136861595645,15585173015529315,1014348097778605371,282986322887024320,855581603727784154,571354129468554895,197499270895]) >>> (22*(i % 32))) % (1 <<< 22))
 def v7 (i : Nat) : State := nextState 8 8 4 6 7 d v8
-  (((if i < 64 then (if i < 32 then SparseCode.table 24 [127527,239909,64259,381221,389495,387551,375487,764197,911839,899295,817923,1112835,1374979,1700671,1698647,1693759,1694591,1686413,1670111,1894693,1898967,1899095,1898599,1899175,2218277,2210471,2452069,2439939,2808421,2784003,3008983,2988287] else SparseCode.table 24 [2996479,3004671,2915075,3209987,3496615,3504807,3488515,3750659,4094723,4258623,4258647,4250509,4242527,4258911,4578189,4570207,4843813,4839799,4831335,5433957,5429895,5405443,5745015,5724415,5569283,5831427,6216327,6208167,6191875,6454019,6716163,6937485]) else (if i < 96 then SparseCode.table 24 [6929375,6913119,7465335,7452895,7453375,8251543,8513687,8772287,9648899,9821069,9812959,10187167,10154715,10088967,10172639,10025731,10434783,10287875,10606815,10517251,10869023,10836731,10844923,10779395,11197179,11221503,11074307,11336451,11598655,11590719,11598911,11582431] else (if i < 128 then SparseCode.table 24 [11598815,11918221,11910111,11893759,12122815,12647231,12639199,12647391,13056771,13171519,13163405,13491085,13728599,13720461,13753229,13712351,13728735,13745119,13745247,13982605,14015373,14015533,14007263,14219359,14220223,14220343,14195679,14203871,14212063,14220255,14220319,14482527] else SparseCode.table 24 [14482423,15129485,15121375,15293407,15301599,15326175]))) >>> (24*(i % 32))) % (1 <<< 24))
+  (((if i < 64 then (if i < 32 then SparseCode.table 60 [793481984352580135,26765894152769551,658939220106537439,61799085566193850,793496629621324547,116730139965124943,832349936654342207,130202318376137115,605484536433539543,152438842474525135,793519098240809639,191315240894747219,50135139477975] else SparseCode.table 60 [793528369364711679,240285566295356103,793536486920518311,292650360947880851,891502562954509143,314610769923011595,682095134271454303,373418701435073693,682104556860136071,382718237001905530,767686554156595971,443516833886123499,116391691057923]) else (if i < 96 then SparseCode.table 60 [682129851467545567,512192060444243742,774480496905021591,674898762190043229,205929120286489567,699058470428637615,793653025965669123,722740028866689487,791407969721243935,769464325951732311,793663755399150079,796508192182106831,194320958291007] else (if i < 128 then SparseCode.table 60 [855602408803335135,833073552084171611,855614504808020799,905139946978819087,817348200251317133,945114756509392151,855632784189897695,960877355306712347,855637595862195085,977206341871730011,855640618210753591,977208540865101195,242976497925151] else SparseCode.table 60 [855656284875979767,1051517939145899627,15326175]))) >>> (24*(i % 32))) % (1 <<< 24))
 set_option maxHeartbeats 0 in
 theorem b7_0 : range 7 v7 0 13 := base (a := 8) (b := 8) (len := 13) (by decide +kernel)
 set_option maxHeartbeats 0 in
@@ -7964,14 +7706,7 @@ open OneNotParam.Table124760 ChainWide EmitCredit
 
 abbrev Raw := Bool × List Nat
 
-def extend (p : State) (r : Raw) : State :=
-  ⟨r.1,r.2,FastCredit.advance p.flag r.1 p.bank r.2 p.credits (FastCredit.frames p.bank p.credits)⟩
 
-theorem validNext {p : State} {r : Raw} (ok : Valid p.flag p.bank p.credits) :
-    Valid r.1 r.2 (extend p r).credits := by
-  unfold extend
-  simp only [FastCredit.advance_eq]
-  exact advanced ok
 
 def four (z : Nat) : Four :=
   let x := z % 512
@@ -8016,52 +7751,10 @@ theorem cannot {k tag library p r} (ok : Valid p.flag p.bank p.credits)
 def raw (k : Nat) (ps : List State) : List (State × Raw) :=
   ps.flatMap fun p => (kidsL p.flag k p.bank).map fun r => (p,r)
 
-def filter (k width : Nat) (library : Nat) : List (State × Raw) → Nat → List State
-  | [],_ => []
-  | (p,r)::rest,data =>
-    if marked k (data % (1<<<width)) library p r then filter k width library rest (data>>>width)
-    else extend p r :: filter k width library rest (data>>>width)
 
-theorem keep {k w lib} {p : State} {r : Raw} (ok : Valid p.flag p.bank p.credits)
-    (nd : r.2.Nodup) (run : live bopP uopP M60 k r.1 r.2.toFinset) :
-    ∀ xs data, (p,r) ∈ xs → extend p r ∈ filter k w lib xs data := by
-  intro xs
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    rcases x with ⟨x,y⟩
-    intro data member
-    rcases List.mem_cons.mp member with eq | later
-    · cases eq
-      rw [filter, cannot ok nd run]
-      simp
-    · have tail := ih (data>>>w) later
-      rw [filter]
-      split
-      · exact tail
-      · exact List.mem_cons_of_mem _ tail
 
-def gen (k width : Nat) (library : Nat) (ps : List State) (data : Nat) :=
-  filter k width library (raw k ps) data
 
-theorem step {k w lib data} {ps known : List State} (ng : noGoal ps = true)
-    (eq : gen (k+1) w lib ps data = known) (closed : Closed (k+1) known) : Closed (k+2) ps := by
-  intro p hp nd ok h
-  have ne : p.bank ≠ [M60] := by
-    intro eq
-    have caught := List.all_eq_true.mp ng p hp
-    simp [eq] at caught
-  obtain ⟨r,hr,nd',tail⟩ := step_kidsL nd h ne
-  have found : (p,r) ∈ raw (k+1) ps := List.mem_flatMap.mpr ⟨p,hp,List.mem_map.mpr ⟨r,hr,rfl⟩⟩
-  have child := keep (w := w) (lib := lib) ok nd' tail _ data found
-  apply closed (extend p r) _ nd' (validNext ok) tail
-  exact eq ▸ child
 
-theorem move (w : Nat) (lib : Nat) (data : Nat) {k n get next lo len}
-    (h : range (k+1) next 0 n) (indices : List Nat)
-    (small : indices.all (fun i => Nat.blt i n) = true) (goal : noGoal (rows get lo len) = true)
-    (eq : gen (k+1) w lib (rows get lo len) data = indices.map next) :
-    range (k+2) get lo (lo+len) := used (step goal eq (followed h indices small))
 
 end SparseGuide
 
@@ -8163,82 +7856,183 @@ def fromChart (ys ns : List Nat) (m : FastRectangle.value ys ns M2 = M2)
 
 end OrbitLive
 
-namespace OrbitGraph
+namespace SoloOrbit
 
 open LayerCredit SparseIndex OrbitLive
 open OneNotParam.Table124760 EmitCredit
 
+structure Engine where
+  ref : Map
+  reflect : Nat → Nat
+  words : List Nat
+  certified : ∀ x ∈ words, reflect x = ref.f x ∧ ref.f (ref.f x) = x
+
+def switch (shift mask x : Nat) :=
+  let dif := (x ^^^ (x >>> shift)) &&& mask
+  x ^^^ dif ^^^ (dif <<< shift)
+
+def fast (x : Nat) : Nat :=
+  let unit := ((1 <<< 99)-1) / 511
+  switch 1 ((unit * 32) <<< 324) (switch 6 ((unit * 6) <<< 324)
+    (switch 36 (((1 <<< 27)-1) <<< 36) (switch 9 (511 <<< 9) x)))
+
 abbrev Raw := Bool × List Nat
 
-def Stable (f : Map) (s : State) := ∀ x ∈ s.bank, f.f (f.f x) = x
+def Stable (f : Engine) (s : State) := ∀ x ∈ s.bank, x ∈ f.words
 
-structure Good (f : Map) (s : State) : Prop where
+structure Good (f : Engine) (s : State) : Prop where
   nd : s.bank.Nodup
   valid : Valid s.flag s.bank s.credits
   same : Stable f s
 
-def good (f : Map) (s : Nat → State) (n : Nat) := ∀ i, i<n → Good f (s i)
+def good (f : Engine) (s : Nat → State) (n : Nat) := ∀ i, i<n → Good f (s i)
 def stop (k : Nat) (s : Nat → State) (n : Nat) := ∀ i, i<n → ¬ live bopP uopP M60 k (s i).flag (s i).bank.toFinset
 
-def edge (f : Map) (p s : State) : Bool :=
-  decide s.bank.Nodup && s.bank.all (fun x => Nat.beq (f.f (f.f x)) x) &&
+def edge (f : Engine) (p s : State) : Bool :=
+  decide s.bank.Nodup && s.bank.all (fun x => f.words.contains x) &&
   (s.credits == EmitCredit.advance p.flag s.flag p.bank s.bank p.credits)
 
-theorem linked {f : Map} {p s : State} (gs : Good f p) (h : edge f p s = true) : Good f s := by
+theorem linked {f : Engine} {p s : State} (gs : Good f p) (h : edge f p s = true) : Good f s := by
   simp only [edge,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at h
   refine ⟨h.1.1,?_,?_⟩
   · rw [h.2]
     exact advanced gs.valid
   · intro x hx
-    exact Nat.beq_eq.mp (List.all_eq_true.mp h.1.2 _ hx)
+    exact List.contains_iff_mem.mp (List.all_eq_true.mp h.1.2 _ hx)
 
-def edges (f : Map) (old next : Nat → State) (n : Nat) (father : Nat → Nat) (lo len : Nat) :=
+def edges (f : Engine) (old next : Nat → State) (n : Nat) (father : Nat → Nat) (lo len : Nat) :=
   (List.range' lo len).all (fun i => Nat.blt (father i) n && edge f (old (father i)) (next i))
 
-theorem linkedRows {f : Map} {old next : Nat → State} {n : Nat} (g : good f old n)
+theorem linkedRows {f : Engine} {old next : Nat → State} {n : Nat} (g : good f old n)
     (father : Nat → Nat) {i len lo : Nat} (h : edges f old next n father lo len = true)
     (min : lo ≤ i) (max : i < lo+len) : Good f (next i) := by
   have t := List.all_eq_true.mp h i (List.mem_range'_1.mpr ⟨min,max⟩)
   simp only [Bool.and_eq_true] at t
   exact linked (g _ (Nat.blt_eq.mp t.1)) t.2
 
-def reflected (f : Map) (s : State) : List Nat := sortL (s.bank.map f.f)
+def reflected (f : Engine) (s : State) : List Nat := sortL (s.bank.map f.reflect)
 
-theorem mirrored {f : Map} {s : State} {k : Nat} (g : Good f s)
+theorem mirrored {f : Engine} {s : State} {k : Nat} (g : Good f s)
     (no : ¬ live bopP uopP M60 k s.flag s.bank.toFinset) :
     ¬ live bopP uopP M60 k s.flag (reflected f s).toFinset := by
   intro h
-  have eq : (reflected f s).toFinset = s.bank.toFinset.image f.f := by
+  have eq : (reflected f s).toFinset = s.bank.toFinset.image f.ref.f := by
     ext w
-    simp [reflected,sortL_toFinset]
+    have values : s.bank.map f.reflect = s.bank.map f.ref.f := by
+      apply List.map_congr_left
+      exact fun y hy => (f.certified y (g.same y hy)).1
+    simp [reflected,sortL_toFinset,values]
   rw [eq] at h
-  have stable : ∀ w ∈ s.bank.toFinset.image f.f, fixed f f w := by
+  have stable : ∀ w ∈ s.bank.toFinset.image f.ref.f, fixed f.ref f.ref w := by
     intro w hw
     obtain ⟨x,hx,rfl⟩ := Finset.mem_image.mp hw
-    exact congrArg f.f (g.same x (List.mem_toFinset.mp hx))
-  have other := mapped f f stable h
-  have back : (s.bank.toFinset.image f.f).image f.f = s.bank.toFinset := by
+    exact congrArg f.ref.f ((f.certified x (g.same x (List.mem_toFinset.mp hx))).2)
+  have other := mapped f.ref f.ref stable h
+  have back : (s.bank.toFinset.image f.ref.f).image f.ref.f = s.bank.toFinset := by
     ext w
     simp only [Finset.mem_image,List.mem_toFinset]
     constructor
     · rintro ⟨y,⟨x,hx,rfl⟩,rfl⟩
-      simpa only [g.same x hx] using hx
+      simpa only [(f.certified x (g.same x hx)).2] using hx
     · intro mem
-      exact ⟨f.f w,⟨w,mem,rfl⟩,g.same w mem⟩
+      exact ⟨f.ref.f w,⟨w,mem,rfl⟩,(f.certified w (g.same w mem)).2⟩
   exact no (back ▸ other)
 
-def signed (f : Map) (s : Nat → State) (j : Nat) : Raw :=
+def signed (f : Engine) (s : Nat → State) (j : Nat) : Raw :=
   let v := s (j/2)
   (v.flag,if j.testBit 0 then reflected f v else v.bank)
+
+def bill (p : State) (r : Raw) (e : Credit) : Nat :=
+  if r.1 && !p.flag then 0 else
+  match r.2.find? (fun w => !p.bank.contains w) with
+  | none => e.2
+  | some z => if free p.bank e.1 z then e.2 else e.2-1
+
+theorem account {p : State} {r : Raw} {k : Nat} (e : Credit)
+    (mem : r ∈ kidsL p.flag k p.bank) (nd : r.2.Nodup) :
+    EmitCredit.advance p.flag r.1 p.bank r.2 [e] = [(e.1,bill p r e)] := by
+  rw [← GateCredit.advance_eq mem nd]
+  unfold GateCredit.advance bill
+  cases r.1 && !p.flag
+  · cases h : r.2.find? (fun w => !p.bank.contains w) with
+    | none => simp
+    | some z => simp [FastCredit.frames,FastCredit.single,FastCredit.shared_eq]
+  · rfl
+
+theorem budget {p : State} {r : Raw} {k : Nat} {e : Credit}
+    (ok : Valid p.flag p.bank p.credits) (he : e ∈ p.credits)
+    (mem : r ∈ kidsL p.flag k p.bank) (nd : r.2.Nodup)
+    (h : live bopP uopP M60 k r.1 r.2.toFinset) :
+    bill p r e + r.2.countP (FastCredit.flat e.1) ≤ k := by
+  have small : Valid p.flag p.bank [e] := by
+    intro x hx
+    exact (List.mem_singleton.mp hx) ▸ ok e he
+  have next := @EmitCredit.advanced p.flag r.1 p.bank r.2 [e] small
+  rw [account e mem nd] at next
+  have inner := EmitCredit.accepted next h
+  simp only [EmitCredit.accepts,List.all_cons,List.all_nil,Bool.and_true,decide_eq_true_eq] at inner
+  rwa [FastCredit.count_eq _ nd]
+
+def fails (k : Nat) (p : State) (r : Raw) (e : Credit) : Bool :=
+  if r.1 && !p.flag then false else
+  let flat := r.2.countP (FastCredit.flat e.1)
+  if e.2 + flat ≤ k then false else
+  if k < e.2 - 1 + flat then true else
+  match r.2.find? (fun w => !p.bank.contains w) with
+  | none => true
+  | some z => free p.bank e.1 z
+
+theorem kept {p : State} {r : Raw} {k : Nat} {e : Credit}
+    (ok : Valid p.flag p.bank p.credits) (he : e ∈ p.credits)
+    (mem : r ∈ kidsL p.flag k p.bank) (nd : r.2.Nodup)
+    (h : live bopP uopP M60 k r.1 r.2.toFinset) : fails k p r e = false := by
+  have b := budget ok he mem nd h
+  unfold fails bill at *
+  split <;> rename_i flag
+  · rfl
+  · rw [ite_eq_right flag] at b
+    dsimp only
+    split
+    · rfl
+    · rename_i high
+      cases find : r.2.find? (fun w => !p.bank.contains w) with
+      | none => simp only [find] at b; omega
+      | some z =>
+        cases freeValue : free p.bank e.1 z <;>
+          simp only [find,freeValue,Bool.false_eq_true,↓reduceIte] at b ⊢ <;>
+          first | omega | simp_all
+
+def marked (k tag lib : Nat) (p : State) (r : Raw) : Bool :=
+  if tag = 0 then false else
+  if tag ≤ p.credits.length then
+    match p.credits[tag-1]? with
+    | some e => fails k p r e
+    | none => false
+  else ChainWide.verify r.2 (SparseGuide.four ((lib >>> ((tag-1-p.credits.length)*18)) % 262144))
+
+theorem cannot {k tag lib p r} (ok : Valid p.flag p.bank p.credits)
+    (mem : r ∈ kidsL p.flag k p.bank) (nd : r.2.Nodup)
+    (h : live bopP uopP M60 k r.1 r.2.toFinset) : marked k tag lib p r = false := by
+  unfold marked
+  split
+  · rfl
+  split
+  · split
+    · rename_i e he
+      exact kept ok (List.mem_of_getElem? he) mem nd h
+    · rfl
+  · cases gate : ChainWide.verify r.2 (SparseGuide.four ((lib >>> ((tag-1-p.credits.length)*18)) % 262144))
+    · rfl
+    · exact (ChainWide.verified r.2 _ gate h).elim
 
 def filtered (k w lib : Nat) : List (State × Raw) → Nat → List Raw
   | [],_ => []
   | (p,r)::xs,data =>
-    if SparseGuide.marked k (data % (1 <<< w)) lib p r then filtered k w lib xs (data >>> w)
+    if marked k (data % (1 <<< w)) lib p r then filtered k w lib xs (data >>> w)
     else r :: filtered k w lib xs (data >>> w)
 
 theorem included {k w lib : Nat} {p : State} {r : Raw} (ok : Valid p.flag p.bank p.credits)
-    (nd : r.2.Nodup) (live : live bopP uopP M60 k r.1 r.2.toFinset) :
+    (child : r ∈ kidsL p.flag k p.bank) (nd : r.2.Nodup) (live : live bopP uopP M60 k r.1 r.2.toFinset) :
     ∀ xs data, (p,r) ∈ xs → r ∈ filtered k w lib xs data := by
   intro xs
   induction xs with
@@ -8248,7 +8042,7 @@ theorem included {k w lib : Nat} {p : State} {r : Raw} (ok : Valid p.flag p.bank
     intro data mem
     rcases List.mem_cons.mp mem with eq | later
     · cases eq
-      rw [filtered,SparseGuide.cannot ok nd live]
+      rw [filtered,cannot ok child nd live]
       simp
     · have h := ih (data >>> w) later
       rw [filtered]
@@ -8259,7 +8053,7 @@ theorem included {k w lib : Nat} {p : State} {r : Raw} (ok : Valid p.flag p.bank
 def gen (k w lib data : Nat) (ps : List State) :=
   filtered k w lib (SparseGuide.raw k ps) data
 
-theorem move (f : Map) (w lib data : Nat) {k n get next lo len}
+theorem move (f : Engine) (w lib data : Nat) {k n get next lo len}
     (g : good f next n) (no : stop (k+1) next n) (ids : List Nat)
     (small : ids.all (fun i => Nat.blt (i/2) n) = true) (goal : noGoal (rows get lo len) = true)
     (eq : gen (k+1) w lib data (rows get lo len) = ids.map (signed f next)) :
@@ -8273,7 +8067,7 @@ theorem move (f : Map) (w lib data : Nat) {k n get next lo len}
   obtain ⟨r,hr,nd',tail⟩ := step_kidsL nd run ne
   have raw : (p,r) ∈ SparseGuide.raw (k+1) (rows get lo len) :=
     List.mem_flatMap.mpr ⟨p,hp,List.mem_map.mpr ⟨r,hr,rfl⟩⟩
-  have haveR := included (w := w) (lib := lib) ok nd' tail _ data raw
+  have haveR := included (w := w) (lib := lib) ok hr nd' tail _ data raw
   change r ∈ gen (k+1) w lib data (rows get lo len) at haveR
   rw [eq] at haveR
   obtain ⟨i,hi,ei⟩ := List.mem_map.mp haveR
@@ -8290,9 +8084,9 @@ theorem stopped {k n f get} (g : good f get n) (h : range k get 0 n) : stop k ge
   intro i hi
   exact h i (Nat.zero_le _) hi (g i hi).nd (g i hi).valid
 
-def grange (f : Map) (s : Nat → State) (lo hi : Nat) := ∀ i, lo ≤ i → i < hi → Good f (s i)
+def grange (f : Engine) (s : Nat → State) (lo hi : Nat) := ∀ i, lo ≤ i → i < hi → Good f (s i)
 
-theorem link {f : Map} {old next : Nat → State} {n lo len : Nat} (g : good f old n)
+theorem link {f : Engine} {old next : Nat → State} {n lo len : Nat} (g : good f old n)
     (father : Nat → Nat) (h : edges f old next n father lo len = true) :
     grange f next lo (lo+len) := fun _ hl hh => linkedRows g father h hl hh
 
@@ -8311,11 +8105,29 @@ def sequence : List Nat → Nat → List Nat
     let n := x/2+1
     ((List.range' i n).map (fun j => 2*j)) ++ sequence xs (i+n)
 
-end OrbitGraph
+def emptyRow (f : Engine) (s : State) :=
+  decide s.bank.Nodup && s.bank.all (fun v => f.words.contains v) && (s.credits == [])
+
+theorem emptyGood {f : Engine} {s : State} (h : emptyRow f s = true) : Good f s := by
+  simp only [emptyRow,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at h
+  refine ⟨h.1.1,?_,?_⟩
+  · intro e he
+    rw [h.2] at he
+    exact (List.not_mem_nil he).elim
+  · intro x hx
+    exact List.contains_iff_mem.mp (List.all_eq_true.mp h.1.2 _ hx)
+
+theorem emptyRange {f : Engine} {get : Nat → State} {lo len : Nat}
+    (h : (List.range' lo len).all (fun i => emptyRow f (get i)) = true) :
+    grange f get lo (lo+len) :=
+  fun i low high => emptyGood (List.all_eq_true.mp h i (List.mem_range'_1.mpr ⟨low,high⟩))
+
+
+end SoloOrbit
 
 namespace SM0b13bea82
 open CreditWords CounterCore ChainWide
-def bank := pool 2 2 [10,9,6]
+def bank := [pword 24 20,pword 25 20,pword 24 21]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 2 2 3 bank = true := FastStream.checked (by decide +kernel)
@@ -8324,7 +8136,7 @@ end SM0b13bea82
 
 namespace SM3ad918413
 open CreditWords CounterCore ChainWide
-def bank := pool 4 2 [38,40,20]
+def bank := [pword 120 340,pword 384 340,pword 96 341]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 4 2 4 bank = true := FastStream.checked (by decide +kernel)
@@ -8333,7 +8145,7 @@ end SM3ad918413
 
 namespace SM7b74d0c51
 open CreditWords CounterCore ChainWide
-def bank := pool 5 4 [208,262,280,164]
+def bank := [pword 1966080 838860,pword 8160 1118480,pword 2088960 1118480,pword 7680 1398101]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 5 4 6 bank = true := FastStream.checked (by decide +kernel)
@@ -8342,7 +8154,7 @@ end SM7b74d0c51
 
 namespace SM82444b221
 open CreditWords CounterCore ChainWide
-def bank := pool 7 5 [834,1552,2144,3084,392]
+def bank := [pword 66571995072 13300543884,pword 65011712 26601087768,pword 68652367872 35468117024,pword 2095104 53202175536,pword 2031616 62069204793]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 7 5 7 bank = true := FastStream.checked (by decide +kernel)
@@ -8351,7 +8163,7 @@ end SM82444b221
 
 namespace SM84f46e3cb
 open CreditWords CounterCore ChainWide
-def bank := pool 10 5 [6176,8384,10758,17152,20632,1044]
+def bank := [pword 2080374784 435832222003596,pword 2196875771904 581109629338128,pword 2181431069573056 726387036672660,pword 2249600790429696 1162219258676256,pword 2130370822144 1452774073345320,pword 65075200 2179161110017981]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 10 5 9 bank = true := FastStream.checked (by decide +kernel)
@@ -8360,7 +8172,7 @@ end SM84f46e3cb
 
 namespace SM9aa6e4777
 open CreditWords CounterCore ChainWide
-def bank := pool 9 3 [1120,1286,2136,2432,532]
+def bank := [pword 4128768 76695844,pword 234882032 76695844,pword 3734528 153391688,pword 264241152 153391688,pword 58240 230087533]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 9 3 7 bank = true := FastStream.checked (by decide +kernel)
@@ -8369,7 +8181,7 @@ end SM9aa6e4777
 
 namespace SMc708d279e
 open CreditWords CounterCore ChainWide
-def bank := pool 7 7 [800,3138,6192,8256,12300,1672]
+def bank := [pword 8727373545472 53192121583116,pword 1117103813852928 212768486332464,pword 8795556151296 425536972664928,pword 1117103813820416 567382630219904,pword 536838144 851073945329856,pword 532676608 1010650310079205]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 7 7 9 bank = true := FastStream.checked (by decide +kernel)
@@ -8378,7 +8190,7 @@ end SMc708d279e
 
 namespace SMd482a670f
 open CreditWords CounterCore ChainWide
-def bank := pool 8 4 [1176,1568,2240,2566,276]
+def bank := [pword 8055152640 2290649224,pword 31457280 3435973836,pword 8556380160 4581298448,pword 8160 5726623060,pword 1973760 8017272285]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 theorem checked : goodBank 8 4 7 bank = true := FastStream.checked (by decide +kernel)
@@ -8446,300 +8258,179 @@ theorem finish (excluded : ¬ live bopP uopP M60 11 true bank.toFinset) :
     (by decide +kernel) (noBuild (by decide +kernel) (by decide +kernel) excluded)
 end Boost4026
 
-namespace Orbit4026
-open LayerCredit SparseIndex OrbitGraph
-def perm := OrbitLive.fromChart [0,18,9,27,72,81,90,63,36,45,54] [324,331,332,327,328,330,329,325,326] (by decide +kernel) (by decide +kernel)
-def d := SparseCode.table 20 [672,12320,12912,47728,171556,248480,253604,260848,262752,340082,363106,375410,508640,510690,515814,522994,532608,536824,537600,567976,572152,668812,704172,780968,785144,786092,786944,796552,800624,800760,823072,831400,835440,860362,864506,866162,866298,895722,899834,900978,923396,931724,958244,996606,997238,997374,1032054,1036192,1040292,1043178,1048560]
-def lib := (SparseCode.table 60 [1302034233986563,288542645110715080,83317349023809996,28167])
+namespace Abs2Literal
+open LayerCredit SparseIndex SoloOrbit
+def tb := SparseCode.table
+def jj := SoloOrbit.sequence
+def sigma := OrbitLive.fromChart [0,18,9,27,72,81,90,63,36,45,54] [324,331,332,327,328,330,329,325,326] (by decide +kernel) (by decide +kernel)
+def catalog := CreditWords.pool 11 9 [672,12320,12400,12912,35360,47728,136196,171556,245888,248480,253604,260848,262752,327746,340082,363106,375410,508640,510690,515814,522994,532608,532616,536824,537600,567976,572152,668812,704172,780968,785144,786092,786944,788224,796552,800624,800760,823072,831400,835440,860362,864506,866162,866298,895722,899834,900978,923396,931724,958244,996606,997238,997374,1032054,1036192,1040292,1043178,1048560]
+def p : Engine := ⟨sigma,fast,catalog,by decide +kernel⟩
+def lib := (tb 60 [1302034233986563,288542645110715080,83317349023809996,28167])
 def v11 (_ : Nat) : State := ⟨true,Boost4026.bank,CreditStart.entries Boost4026.book⟩
-theorem G11 : good perm v11 1 := fun _ _ => ⟨by change Boost4026.bank.Nodup; decide +kernel,Boost4026.validity,by change ∀ x ∈ Boost4026.bank, perm.f (perm.f x) = x; decide +kernel⟩
-def c10 (i : Nat) : Nat := ((SparseCode.table 26 [61940921,62465209,66725299,50038201,66815417,66613147,65708417,65571209,30975239,64529671,66741655]) >>> (26*(i % 24))) % (1 <<< 26)
-def v10 (i : Nat) : State := nextState 11 9 12 6 7 d v11 (c10 i)
-def p10 (i : Nat) : Nat := c10 i >>> 26
-def c9 (i : Nat) : Nat := (((if i < 48 then (if i < 24 then SparseCode.table 31 [32678273,24445321,32833929,32541065,32023815,33310131,33322489,33128347,33252789,33187223,33281501,200418739,200508857,200306587,199926145,200081801,199788937,165192967,198747399,196887987,196706203,201024949,200959383,201053661] else SparseCode.table 31 [368281017,401835449,401633179,392864129,401115529,332965127,400073991,393962933,393897367,385590717,385519519,402380253,468742043,468361601,468224393,433628423,467182855,465130649,469476791,469394839,469508063,670068635,669688193,669550985]) else (if i < 72 then SparseCode.table 31 [601400583,668509447,670803383,670721431,637280223,803905921,769172743,800859313,767120537,800683193,771479005,837330183,870884615,865871025,869880985,867853719,863686047,872074655,988325127,987321497,989488535,1106833339,1105774985,1106961847] else SparseCode.table 31 [1274605499,1273547145,1257923991,1274734007,1475004809]))) >>> (31*(i % 24))) % (1 <<< 31)
-def v9 (i : Nat) : State := nextState 11 9 12 6 8 d v10 (c9 i)
-def p9 (i : Nat) : Nat := c9 i >>> 27
-def c8 (i : Nat) : Nat := (((if i < 120 then (if i < 48 then (if i < 24 then SparseCode.table 34 [32548103,31212979,33386427,33322489,33128347,31090071,29019551,33213855,33281501,149988615,150750643,150839289,150568859,150627735,300983559,301745587,297563641,301563803,297493941,293414325,301622679,297522653,293428701,426812679] else SparseCode.table 34 [435963315,435975673,427451799,427546077,569428361,570181043,570193401,570032059,570123701,561669527,570090935,561763805,570291709,735868409,735674267,733701557,733635991,721196541,737973757,737924573,721215391,869891995,863724981,872187319]) else (if i < 72 then SparseCode.table 34 [872048023,863753693,855441311,1006331317,1136289175,1132189149,1123808735,1274202505,1408584073,1538433409,1542783369,1542490505,1508418823,1541973255,1539007925,1538942359,1534830013,1534758815,1543230941,1676845441,1668612489,1676708233,1642636551,1676190983] else (if i < 96 then SparseCode.table 34 [1675380147,1675198363,1669031349,1677436343,1677354391,1669060061,1660690399,1811063169,1811218825,1793631495,1809597875,1794889181,1911072007,1944626439,1939621299,1941595543,1937427871,2045289735,2078844167,2078033331,2077851547,2080007575,2196284679,2212251059] else SparseCode.table 34 [2197448087,2197542365,2313734537,2312914355,2312765371,2314954165,2314921399,2315122173,2482040763,2481506697,2480686515,2463727515,2480537531,2482726325,2465883543,2465977821,2612749749,2612684183,2944034199,2935739869,3283263873,3287320969,3253249287,3286803719]))) else (if i < 168 then (if i < 144 then SparseCode.table 34 [3283772823,3279589279,3484590465,3421021447,3488130311,3468387765,3485099415,3455852511,3618808193,3588793607,3615204797,3590051293,3655902471,3689456903,3686436767,3682258335,3857229063,3854198167,3958435771,3957901705,3954927029,3954894263,3950749117,3950710719] else SparseCode.table 34 [3959289341,4122633623,4152075709,4118450079,4126922205,4420511165,4898070913,4880639239,4879635609,4998079751,5031634183,5028603287,5024435615,5149074695,5148071065,5150238103,5267058619,5266524553,5265536185,5267760567,5267711415,5267939327,5434830779,5434296713]) else (if i < 192 then SparseCode.table 34 [5416506521,5433308345,5418673559,5418786783,5536030655,6138930439,6137926809,6131799517,6239593735,6301689009,6407365895,6406362265,6508572603,6508038537,6509274551,6509225399,6492676095,6660300767,7212672263,7241213105,7313344905,7312516273,7312340153,7312356537] else (if i < 216 then SparseCode.table 34 [7951937467,7949001905,7950939321,7947890111,7952084415,7952266749,8116774065,8101909657,8118711481,8100930967,8098860447,8103054751,8115662271,8218398111,8220495263,8369366423,8367295903,8520512697,8622452155,8891461563,8890463417,8891590071,8891790845,9191601337] else SparseCode.table 34 [9326610825,9308845241,9325622457,9325638841,9311221245,9418945721,9427334329,9427342521,9420072375,9428460983,9595201929,9762818441,9761830073,9846764729,9863541945,9863550137,9856247191,9847891383,9997830537,10266619323,10298897593]))))) >>> (34*(i % 24))) % (1 <<< 34)
-def v8 (i : Nat) : State := nextState 11 9 12 6 8 d v9 (c8 i)
-def p8 (i : Nat) : Nat := c8 i >>> 27
-def c7 (i : Nat) : Nat := (((if i < 120 then (if i < 48 then (if i < 24 then SparseCode.table 35 [32261555,23750039,22728095,24825247,31141311,24892893,166491641,166297499,165334431,167548413,159178655,448417727,1224492467,1224581113,1224343483,1220175255,1224402359,1374527481,1374257051,1373447605,1373267351,1371389949,1375584253,1371332511] else SparseCode.table 35 [1375559133,1508474779,1509795255,1509582231,1501420959,1912358323,1910273529,1910203829,1908221365,1903846807,1901843933,1910371837,1899847133,1908284925,2074899961,2078900123,2073781685,2061313461,2077910423,2067568125,2075956733,2179563419,2180810167,2172462517]) else (if i < 72 then SparseCode.table 35 [2180670871,2176647071,2172476893,2344314293,2447009175,2445014495,2581226903,2579224029,3103540659,3103553017,3103391675,3103450551,3103651325,3269092759,3401307613,3782868923,3787089303,3782927799,3787183581,3783128573,3940181399,3950810621,4072396253,4342834583] else (if i < 96 then SparseCode.table 35 [4340831709,4336645599,4461873545,4730472841,5026571701,5158770173,5427205629,5561374173,5930440125,7666181383,7682958599,7681511327,7679430047,7817176327,7850730759,7840949685,7832675765,7849272727,7838868925,7968171271,7966713239,8085621129,8084219317,8084186551] else SparseCode.table 35 [8082138557,8086484477,8235148695,8249910717,8233062303,8237340125,8518346173,8648381917,9025135879,9056306611,9142576391,9159353607,9159067059,9158885275,9160074679,9159992727,9155911647,9310348551,9306887645,9427798409,9427502515,9427353531,9424299445,9428510135]))) else (if i < 192 then (if i < 144 then SparseCode.table 35 [9428460983,9424467453,9578315675,9575323101,9571147743,9724192181,10652525831,10666919347,10786743559,10783282653,10904193417,10903897523,11304453555,11303333311,11472225715,11456374167,11454303647,11573841311,11977639347,11977490363,11978597815,12128452507,12261860789,12649033659] else (if i < 168 then SparseCode.table 35 [12648727987,12648579003,12798551447,13185598899,13185449915,13178168759,13178369533,13318710709,13618570679,13614577149,14007978377,14150107035,14141751227,14274946455,14721734109,15585027335,15601804551,15600357279,15598275999,15752799495,15751341463,15870249353,15868814775,15866728383] else SparseCode.table 35 [16019776919,16017690527,16407110919,16565102005,16573457847,16559005695,16726630367,17229194503,17376716221,17540306397,17749307323,17745784255,17898835871,17896754591,18584675773,18704164279,18987328957,19108732927,20181984519,20299434377,20298970297,20567879611,20564356543,20717397399])) else (if i < 216 then SparseCode.table 35 [20715326879,21104750523,21104276665,21507393929,21498541241,21506929849,21491111421,21632758969,21641147577,21633885623,21759598527,22174893495,22329477513,22337377433,22329013433,22471595161,22463231161,23145841959,23686030513,24208061625,24205194749,24342279353,24725030327,25028207793] else (if i < 240 then SparseCode.table 35 [25281803449,25833514161,25920482751,26060991935,26069380543,26188197307,26598886815,26599935391,26740469183,26900850071,26899828127,26891464127,27010053305,27412934075,28080559549,28368811193,28478989751,28479190525,29048288441,29825361335,30097159353,30365724091,30382372025,30764852631] else SparseCode.table 35 [31439465915,31456015545]))))) >>> (35*(i % 24))) % (1 <<< 35)
-def v7 (i : Nat) : State := nextState 11 9 12 6 8 d v8 (c7 i)
-def p7 (i : Nat) : Nat := c7 i >>> 27
-set_option maxHeartbeats 0 in
-theorem e10_0 : grange perm v10 0 10 := link (len := 10) G11 p10 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e10_10 : grange perm v10 10 11 := link (len := 1) G11 p10 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem G10 : good perm v10 11 := allGood (combine e10_0 e10_10)
-set_option maxHeartbeats 0 in
-theorem e9_0 : grange perm v9 0 10 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_10 : grange perm v9 10 20 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_20 : grange perm v9 20 30 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_30 : grange perm v9 30 40 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_40 : grange perm v9 40 50 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_50 : grange perm v9 50 60 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_60 : grange perm v9 60 70 := link (len := 10) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e9_70 : grange perm v9 70 77 := link (len := 7) G10 p9 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem G9 : good perm v9 77 := allGood (combine (combine (combine e9_0 e9_10) (combine e9_20 e9_30)) (combine (combine e9_40 e9_50) (combine e9_60 e9_70)))
-set_option maxHeartbeats 0 in
-theorem e8_0 : grange perm v8 0 10 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_10 : grange perm v8 10 20 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_20 : grange perm v8 20 30 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_30 : grange perm v8 30 40 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_40 : grange perm v8 40 50 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_50 : grange perm v8 50 60 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_60 : grange perm v8 60 70 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_70 : grange perm v8 70 80 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_80 : grange perm v8 80 90 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_90 : grange perm v8 90 100 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_100 : grange perm v8 100 110 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_110 : grange perm v8 110 120 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_120 : grange perm v8 120 130 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_130 : grange perm v8 130 140 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_140 : grange perm v8 140 150 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_150 : grange perm v8 150 160 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_160 : grange perm v8 160 170 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_170 : grange perm v8 170 180 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_180 : grange perm v8 180 190 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_190 : grange perm v8 190 200 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_200 : grange perm v8 200 210 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_210 : grange perm v8 210 220 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_220 : grange perm v8 220 230 := link (len := 10) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e8_230 : grange perm v8 230 237 := link (len := 7) G9 p8 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem G8 : good perm v8 237 := allGood (combine (combine (combine (combine e8_0 (combine e8_10 e8_20)) (combine e8_30 (combine e8_40 e8_50))) (combine (combine e8_60 (combine e8_70 e8_80)) (combine e8_90 (combine e8_100 e8_110)))) (combine (combine (combine e8_120 (combine e8_130 e8_140)) (combine e8_150 (combine e8_160 e8_170))) (combine (combine e8_180 (combine e8_190 e8_200)) (combine e8_210 (combine e8_220 e8_230)))))
-set_option maxHeartbeats 0 in
-theorem e7_0 : grange perm v7 0 10 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_10 : grange perm v7 10 20 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_20 : grange perm v7 20 30 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_30 : grange perm v7 30 40 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_40 : grange perm v7 40 50 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_50 : grange perm v7 50 60 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_60 : grange perm v7 60 70 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_70 : grange perm v7 70 80 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_80 : grange perm v7 80 90 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_90 : grange perm v7 90 100 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_100 : grange perm v7 100 110 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_110 : grange perm v7 110 120 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_120 : grange perm v7 120 130 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_130 : grange perm v7 130 140 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_140 : grange perm v7 140 150 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_150 : grange perm v7 150 160 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_160 : grange perm v7 160 170 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_170 : grange perm v7 170 180 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_180 : grange perm v7 180 190 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_190 : grange perm v7 190 200 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_200 : grange perm v7 200 210 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_210 : grange perm v7 210 220 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_220 : grange perm v7 220 230 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_230 : grange perm v7 230 240 := link (len := 10) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem e7_240 : grange perm v7 240 242 := link (len := 2) G8 p7 (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem G7 : good perm v7 242 := allGood (combine (combine (combine (combine e7_0 (combine e7_10 e7_20)) (combine e7_30 (combine e7_40 e7_50))) (combine (combine e7_60 (combine e7_70 e7_80)) (combine e7_90 (combine e7_100 e7_110)))) (combine (combine (combine e7_120 (combine e7_130 e7_140)) (combine e7_150 (combine e7_160 e7_170))) (combine (combine e7_180 (combine e7_190 e7_200)) (combine (combine e7_210 e7_220) (combine e7_230 e7_240)))))
-set_option maxHeartbeats 0 in
+theorem G11 : good p v11 1 := fun _ _ => ⟨by change Boost4026.bank.Nodup; decide +kernel,Boost4026.validity,by change ∀ x ∈ Boost4026.bank, x ∈ catalog; decide +kernel⟩
+def unpack (word : Nat → Nat) : Nat → Nat → List Nat
+  | 0,_ => []
+  | k+1,n => if n=0 then [] else word ((n%64)-1) :: unpack word k (n>>>6)
+def fill : Nat := OneNotParam.Table124760.M60 ^^^ ((1 <<< 99)-1)
+def word (i : Nat) : Nat := (if i < 29 then (if i < 14 then (if i < 7 then (if i < 3 then (if i < 1 then ((tb 60 [17979214137393152,1071648760]) ||| (0 <<< 324)) else (if i < 2 then (17979214137393152 ||| ((tb 60 [108297910413167622,6455058480]) <<< 324)) else (9223371968135299072 ||| ((tb 60 [108297910413167622,6455058480]) <<< 324)))) else (if i < 5 then (if i < 4 then ((tb 60 [1152921435887370240,1071644679]) ||| ((tb 60 [108297910413167622,6455058480]) <<< 324)) else ((tb 60 [133955584,548682072064]) ||| ((tb 60 [38355509937996866,71005643281]) <<< 324))) else (if i < 6 then ((tb 60 [0,4088]) ||| ((tb 60 [1013036703656505464,129101169601]) <<< 324)) else ((tb 60 [1152886320234758144,1071644679]) ||| ((tb 60 [4512412933881984,137707914242]) <<< 324))))) else (if i < 10 then (if i < 8 then (9205357638345555456 ||| ((tb 60 [582101268470775968,172134892802]) <<< 324)) else (if i < 9 then (9223371968135560704 ||| ((tb 60 [690399178883943590,178589951282]) <<< 324)) else ((tb 60 [1152886320234758144,1071648767]) ||| ((tb 60 [1017549116590387448,266809083843]) <<< 324)))) else (if i < 12 then (if i < 11 then ((tb 60 [0,4088]) ||| ((tb 60 [81223432809875716,279719200804]) <<< 324)) else ((tb 60 [68585259008,4088]) ||| ((tb 60 [81223432809875716,279719200804]) <<< 324))) else (if i < 13 then ((tb 60 [1152921504472629248,4095]) ||| ((tb 60 [117322736280931590,281870886964]) <<< 324)) else ((tb 60 [0,548682072064]) ||| ((tb 60 [117322736280931590,281870886964]) <<< 324)))))) else (if i < 21 then (if i < 17 then (if i < 15 then ((tb 60 [68719214592,548682076152]) ||| ((tb 60 [119578942747872582,350724844085]) <<< 324)) else (if i < 16 then ((tb 60 [0,1071644672]) ||| ((tb 60 [13537238801645952,413123742726]) <<< 324)) else ((tb 60 [0,549755809792]) ||| ((tb 60 [13537238801645952,413123742726]) <<< 324)))) else (if i < 19 then (if i < 18 then ((tb 60 [68585259008,549755813880]) ||| ((tb 60 [85735845743757700,417427115046]) <<< 324)) else ((tb 60 [1152921435887370240,549755809799]) ||| ((tb 60 [121835149214813574,419578801206]) <<< 324))) else (if i < 20 then ((tb 60 [1152921504472629248,549755813887]) ||| ((tb 60 [121835149214813574,419578801206]) <<< 324)) else ((tb 60 [1134907174682885632,4095]) ||| ((tb 60 [663324701280651684,451854093606]) <<< 324))))) else (if i < 25 then (if i < 23 then (if i < 22 then ((tb 60 [1152921504472890880,4095]) ||| ((tb 60 [699424004751707558,454005779766]) <<< 324)) else ((tb 60 [1152921435887631872,549755809799]) ||| ((tb 60 [699424004751707558,454005779766]) <<< 324))) else (if i < 24 then ((tb 60 [1152921504472890880,549755813887]) ||| ((tb 60 [699424004751707558,454005779766]) <<< 324)) else ((tb 60 [133955584,549755809792]) ||| ((tb 60 [51892748739642818,484129386007]) <<< 324)))) else (if i < 27 then (if i < 26 then ((tb 60 [68719214592,549755813880]) ||| ((tb 60 [124091355681754566,488432758327]) <<< 324)) else ((tb 60 [1152921504606846464,548682076159]) ||| ((tb 60 [701680211218648550,522859736887]) <<< 324))) else (if i < 28 then ((tb 60 [1152921436021587456,549755809799]) ||| ((tb 60 [701680211218648550,522859736887]) <<< 324)) else ((tb 60 [1152921504606846464,549755813887]) ||| ((tb 60 [701680211218648550,522859736887]) <<< 324))))))) else (if i < 43 then (if i < 36 then (if i < 32 then (if i < 30 then ((tb 60 [17979214137393152,1071644672]) ||| ((fill ||| (tb 60 [306844079503974929,18289332360])) <<< 324)) else (if i < 31 then ((tb 60 [1152921435887370240,1071644679]) ||| ((fill ||| (tb 60 [415141989917142551,24744390840])) <<< 324)) else ((tb 60 [17979214271348736,549753716736]) ||| ((fill ||| (tb 60 [345199589441971795,89294975641])) <<< 324)))) else (if i < 34 then (if i < 33 then ((tb 60 [17979214137393152,1071648760]) ||| ((fill ||| (tb 60 [1031086355392033401,130177012681])) <<< 324)) else ((tb 60 [17979214271348736,549753720824]) ||| ((fill ||| (tb 60 [1067185658863089275,132328698841])) <<< 324))) else (if i < 35 then ((tb 60 [1152921435887370240,1071648767]) ||| ((fill ||| (tb 60 [1139384265805201023,136632071161])) <<< 324)) else ((tb 60 [1152886320235019776,1071644679]) ||| ((fill ||| (tb 60 [888945347974750897,190424225162])) <<< 324))))) else (if i < 39 then (if i < 37 then ((tb 60 [1152921435887631872,1071644679]) ||| ((fill ||| (tb 60 [997243258387918519,196879283642])) <<< 324)) else (if i < 38 then ((tb 60 [1152886320235019776,1071648767]) ||| ((fill ||| (tb 60 [1035598768325915385,267884926923])) <<< 324)) else ((tb 60 [1152886320368975360,549753720831]) ||| ((fill ||| (tb 60 [1071698071796971259,270036613083])) <<< 324)))) else (if i < 41 then (if i < 40 then ((tb 60 [1152921435887631872,1071648767]) ||| ((fill ||| (tb 60 [1143896678739083007,274339985403])) <<< 324)) else ((tb 60 [17979282722652160,1071648760]) ||| ((fill ||| (tb 60 [388067512313850645,298008533164])) <<< 324))) else (if i < 42 then ((tb 60 [1152921504472629248,1071648767]) ||| ((fill ||| (tb 60 [424166815784906519,300160219324])) <<< 324)) else ((tb 60 [17979282856607744,549753720824]) ||| ((fill ||| (tb 60 [426423022251847511,369014176445])) <<< 324)))))) else (if i < 50 then (if i < 46 then (if i < 44 then ((tb 60 [17979282722652160,1071648760]) ||| ((fill ||| (tb 60 [1112309788201909117,409896213485])) <<< 324)) else (if i < 45 then ((tb 60 [1152921504472629248,1071648767]) ||| ((fill ||| (tb 60 [1148409091672964991,412047899645])) <<< 324)) else ((tb 60 [17979282856607744,549753720824]) ||| ((fill ||| (tb 60 [1148409091672964991,412047899645])) <<< 324)))) else (if i < 48 then (if i < 47 then ((tb 60 [17979214137393152,549755809792]) ||| ((fill ||| (tb 60 [320381318305620881,431413075086])) <<< 324)) else ((tb 60 [17979282722652160,549755813880]) ||| ((fill ||| (tb 60 [392579925247732629,435716447406])) <<< 324))) else (if i < 49 then ((tb 60 [1152921435887370240,549755809799]) ||| ((fill ||| (tb 60 [428679228718788503,437868133566])) <<< 324)) else ((tb 60 [1152886388820278784,1071648767]) ||| ((fill ||| (tb 60 [970168780784626613,470143425966])) <<< 324))))) else (if i < 54 then (if i < 52 then (if i < 51 then ((tb 60 [1152921504472890880,1071648767]) ||| ((fill ||| (tb 60 [1006268084255682487,472295112126])) <<< 324)) else ((tb 60 [1152921435887631872,549755809799]) ||| ((fill ||| (tb 60 [1006268084255682487,472295112126])) <<< 324))) else (if i < 53 then ((tb 60 [17979214271348736,549755809792]) ||| ((fill ||| (tb 60 [358736828243617747,502418718367])) <<< 324)) else ((tb 60 [1152921436021587456,549755809799]) ||| ((fill ||| (tb 60 [1008524290722623479,541149069247])) <<< 324)))) else (if i < 56 then (if i < 55 then ((tb 60 [17979214137393152,549755813880]) ||| ((fill ||| (tb 60 [1044623594193679353,543300755407])) <<< 324)) else ((tb 60 [17979214271348736,549755813880]) ||| ((fill ||| (tb 60 [1080722897664735227,545452441567])) <<< 324))) else (if i < 57 then ((tb 60 [1152886388820278784,1071648767]) ||| ((fill ||| (tb 60 [1116822201135791101,547604127727])) <<< 324)) else ((tb 60 [1152921435887370240,549755813887]) ||| ((fill ||| (tb 60 [1152921504606846975,549755813887])) <<< 324))))))))
+def s0 (i : Nat) := (((if i < 16 then (tb 11 [193,386,514,323,387,515,579,771,963,1091,324,389,517,581,773,518]) else (tb 11 [582,774,966,776,840,777,841,969]))) >>> (11*(i%16)))%(1 <<< 11)
+def s1 (i : Nat) := (((if i < 32 then (if i < 16 then (tb 12 [517,454,518,582,774,1094,775,712,776,840,968,1096,777,841,969,1097]) else (tb 12 [778,844,908,972,1100,1164,1228,1292,1420,1484,1548,1612,1676,973,1101,1165])) else (if i < 48 then (tb 12 [1229,1039,1103,1231,1169,1233,1361,1425,1489,1617,1681,1937,2001,2065,2129,2193]) else (if i < 64 then (tb 12 [2449,1234,1426,1618,1427,1619,1939,2003,2067,2131,2195,2259,2133,1494,1622,1623]) else (tb 12 [1817,1945,2137]))))) >>> (12*(i%16)))%(1 <<< 12)
+def s2 (i : Nat) := (((if i < 64 then (if i < 32 then (if i < 16 then (tb 12 [844,1100,1164,1228,1101,1229,1103,1231,1936,1169,1233,1297,1361,1425,1489,1553]) else (tb 12 [1617,1745,1937,2001,2065,2129,2257,1234,1426,1490,1938,2130,1299,1363,1427,1939])) else (if i < 48 then (tb 12 [2003,2067,2131,1620,1940,2004,2132,1941,2005,2133,1494,1558,1622,1942,2134,1943]) else (tb 12 [1624,1944,1881,1945,2137,1946,1884,1948,1949,30,2014,2078,2142,2206,2270,2398]))) else (if i < 96 then (if i < 80 then (tb 12 [2654,2718,2782,3038,3102,3166,3294,3358,3422,3486,2143,2335,3039,2144,2336,2656]) else (tb 12 [3040,33,2209,2273,2337,2401,2465,2593,2657,2721,2785,2849,2913,2977,3041,3105])) else (if i < 112 then (tb 12 [3169,3553,3617,2274,2338,2402,2466,2530,2594,2658,2850,3042,3554,2339,2467,3555]) else (if i < 128 then (tb 12 [2660,2788,2980,38,2662,2790,2854,2982,3558,41,2793,3241,43,3243,3692,46]) else (tb 12 [3694,47,3439,53])))))) >>> (12*(i%16)))%(1 <<< 12)
+def s3 (i : Nat) := (((if i < 32 then (if i < 16 then (tb 12 [0,1937,1938,1299,1939,1940,2132,1944,30,2014,2078,2142,2398,2654,2718,2782]) else (tb 12 [3038,3166,31,2399,3039,32,33,2273,2849,3041,3553,34,35,36,37,38])) else (if i < 48 then (tb 12 [39,40,41,2793,42,43,44,45,46,47,48,49,50,51,52,53]) else (tb 12 [55,58])))) >>> (12*(i%16)))%(1 <<< 12)
+def s4 (i : Nat) := (((tb 6 [0,30,41,47])) >>> (6*(i%16)))%(1 <<< 6)
+def vals (n : Nat) := unpack word 10 ((s0 ((n>>>0)%32) <<< 0) ||| (s1 ((n>>>5)%128) <<< 12) ||| (s2 ((n>>>12)%256) <<< 24) ||| (s3 ((n>>>20)%64) <<< 36) ||| (s4 ((n>>>26)%4) <<< 48))
+def c10 (i : Nat) := (((tb 38 [607216825,68753843385,8590484915,68820690361,34393843129,77343518619,68922933633,180994738569,706766087,189584663815,111703254423])) >>> (38*(i%14)))%(1 <<< 38)
+def p10 (i : Nat) := c10 i >>> 41
+def v10 (i : Nat) : State := let c := c10 i; ⟨c.testBit 0,vals (c>>>13),reprice (v11 (c>>>41)).credits ((c>>>1)%4096)⟩
+def c9 (i : Nat) := (((if i < 42 then (if i < 14 then (tb 45 [609091969,1919811977,1716650377,1985087881,2018616583,69158921651,69192480249,258305261467,69024703925,292664993175,352794539485,2267880187315,2268081513913,2354249297819]) else (if i < 28 then (tb 45 [2267947237761,2268282782089,2380019042697,2199731070215,2388608967943,2268180014515,2457326354331,2216237491637,2310726772119,2336496580061,4466935948729,4432542655929,4475492331419,4466969706881]) else (tb 45 [4484082207113,4587161412871,4492672132359,4415361148341,4509850428823,4441030288829,4518339702687,6055904441821,6752730967963,6666026254721,6778500712841,6598212740359,6787090638087,6847219135641]))) else (if i < 56 then (tb 45 [6640120653239,6708840129943,6743199875039,8873740169115,8830656217473,8882330044809,8985409250567,8890919970055,9371652744631,9929998493079,8942156021727,11072629145985,11184734496007,11072829416625]) else (if i < 70 then (tb 45 [11244862993561,11158930093241,11166949078493,13194849199367,13383727097095,13195457103025,13443856635033,13486803944855,13512573226399,13323192012191,15395751765255,15395785315481,15685893784983,17833410981819]) else (tb 45 [17594942794121,17919310325175,19989383901115,20025156086153,20083973842327,19997973833143,22291486378377]))))) >>> (45*(i%14)))%(1 <<< 45)
+def p9 (i : Nat) := c9 i >>> 41
+def v9 (i : Nat) : State := let c := c9 i; ⟨c.testBit 0,vals (c>>>13),reprice (v10 (c>>>41)).credits ((c>>>1)%4096)⟩
+def c8 (i : Nat) := (((if i < 112 then (if i < 56 then (if i < 28 then (if i < 14 then (tb 48 [2022352135,1518994867,69295017915,69194356217,258307137435,2156529047,2219969951,318436674975,352796415453,2201758377223,2200740955571,2200875966457,2201144401819,2201177949591]) else (tb 48 [4400070698247,4468247758259,4399764477433,4657461206939,4399763424693,4399830271413,4691820938647,4400301872605,4400467811805,6599799645447,6778973717939,6779040830969,6599725942167,6599759500765])) else (if i < 42 then (tb 48 [8798855932297,8986586883507,8986653996537,9081579487163,8985949349301,8799051163031,9124529153463,8799252493789,9210428503549,11065250379257,11254329606043,11064645084597,11288688027031,11064342312445]) else (tb 48 [11055685268989,11132994680285,11382270558111,13453419970459,13263701108149,13254742074807,13306281682327,13547907151325,13589883748255,15496547231157,17885120259479,17945249019357,17953570518495,20111189739913]))) else (if i < 84 then (if i < 70 then (tb 48 [22396213004681,24189867524481,24258516746633,24370253007241,24189965018375,24378842916103,24258280777141,24481921066391,24258347623869,24499100675999,24326832223709,26457339199873,26389996241289,26569713256841]) else (tb 48 [26389425267975,26578303165703,26458010510771,26647022632859,26457773532597,26431567521207,26500286997911,26741509813725,26758253477855,28742530236801,28743637795209,28589790700807,28743436428723,28940130416093])) else (if i < 98 then (tb 48 [30787035251975,30975913149703,30787844474291,31078991037847,31104760319391,32987098957063,33176043963655,33055549982131,33244763430811,33097558033815,35186961073415,35366275941811,35477104133527,35537233679837]) else (tb 48 [37386152102281,37384944117171,37386319855547,37572679067061,37710520673719,37796420023805,39824955387835,39816365394313,39772912379315,39585276002203,39867904982971,39677213042101,39875184190871,39935313737181])))) else (if i < 168 then (if i < 140 then (if i < 126 then (tb 48 [41850967975349,42075010917783,46291460318615,46316995245533,52777606046081,52957991528841,52777703539975,52966581437703,53069658547607,53086838157215,55044644135297,55164900050183,55070410769671,55045075068341]) else (tb 48 [55087588533655,55121746690015,57329835172225,57364225295623,57252285343165,57346539746781,59374340187399,59563218085127,59683472183199,59692061855135,61762305303815,61865382413719,64012901781435,64004311787913])) else (if i < 154 then (tb 48 [63960957347253,64098798953911,63961024193981,64107388628927,63995149055485,66263462471063,66065558169021,66280642080671,66185582376413,70480782976445,79320501313921,79167326094599,79167359644825,81365006329095]) else (tb 48 [81553884226823,81656961074583,81682730356127,83565473211655,83565506761881,83856050914711,85764697853883,85764664240521,85764798444729,85951827174839,86089467454903,86183956742143,88203467526075,88194877532553]))) else (if i < 196 then (if i < 182 then (tb 48 [87963754591385,88229237257401,88254130972055,88331440390111,90228773912511,99146104145159,99206233683097,99309309752797,101344388883719,101224771257521,103544184153351,103604313691289,105794780630971,105786190637449]) else (tb 48 [105604993541559,105759612364215,105974729834495,108122213482463,116737853662471,116704168936625,118981672348041,118937581806769,119007442138297,119016032072889,129983599914939,129745100014769,129745266734265,129745497927103])) else (if i < 210 then (tb 48 [130086679129535,130155398608381,131943418627249,131944222880921,132209705546937,131944357078423,131944420519327,132259932581279,132287011270079,134142643178911,134459563740575,136343208887703,136343238774175,138918578656441]) else (if i < 224 then (tb 48 [140738094443963,145378642014139,145138432406713,145464541357495,145550440707581,149914194580665,151975879551369,151736300893369,152001682896057,152018862765241,152145661818365,153935499031737,153935062561977,153935096116409]) else (tb 48 [153935189943735,154260802151863,156477307267465,158572244674953,158598048019641,160532131542201,160797748425913,160806338360505,160823512180119,160857167275447,163048506567049,167418431286715,167505944417465]))))))) >>> (48*(i%14)))%(1 <<< 48)
+def p8 (i : Nat) := c8 i >>> 41
+def v8 (i : Nat) : State := let c := c8 i; ⟨c.testBit 0,vals (c>>>13),reprice (v9 (c>>>41)).credits ((c>>>1)%4096)⟩
+def c7 (i : Nat) := (((if i < 126 then (if i < 56 then (if i < 28 then (if i < 14 then (tb 27 [494063,994223,1018795,739499,764651,772267,387557,518629,543201,17131681,575649,148641,495531,495659]) else (tb 27 [716907,995499,749675,454563,520099,438177,528289,460513,17188385,575201,98985505,520227,17221345,71755489])) else (if i < 42 then (tb 27 [599777,46557675,495595,494827,494251,723563,1061035,798827,1076139,805611,421731,63334883,421025,436705]) else (tb 27 [71723489,419489,17172001,520163,17172065,435809,71722593,583393,591457,63333729,527585,558817,527009,550689]))) else (if i < 84 then (if i < 70 then (tb 27 [633323,633387,715627,748395,797547,649697,656993,854763,863147,871147,879531,887531,723419,46540059]) else (tb 27 [771675,723227,771419,779547,1002411,1067947,388247,63317271,71705559,86385431,66327,665773,493741,534689])) else (if i < 98 then (tb 27 [542625,427947,46557099,419809,436129,71722913,419297,632747,649121,673707,223131,747419,312603,100836443]) else (if i < 112 then (tb 27 [722843,46433563,730395,86156379,71599063,86278935,280747,371045,666987,494955,421155,519523,17065377,71722401]) else (tb 27 [567009,633195,656801,674155,379229,715101,279899,46368027,79971611,796059,698717,771483,787739,371799]))))) else (if i < 182 then (if i < 154 then (if i < 140 then (tb 27 [608427,477669,608875,624353,674603,608733,666065,763149,494033,723085,738573,543177,428495,715343]) else (tb 27 [80119053,698959,436681,682859,633295,715599,649673,674255,854927,869645,886029,379143,79913927,100885255])) else (if i < 168 then (tb 27 [813803,830351,854735,723399,86205191,665833,493801,534751,542751,632871,649247,673831,747545,755097]) else (tb 27 [722969,730521,280745,280537,79972249,102933593,90350681,608425,46441753,86286871,682153,763787,731275,739211]))) else (if i < 210 then (if i < 196 then (tb 27 [59032857,870283,80003783,46145537,608487,675303,708061,682215,763275,723147,738699,683559,708111,814695]) else (tb 27 [945885,904797,279061,945807,839247,869771,278919,278983,814503,896605,904605,822863,839055,254983])) else (if i < 224 then (tb 27 [338257,903517,910745,837967,172487,608657,838415,682385,764305,1043471,977807,664837,1019667,739729]) else (if i < 238 then (tb 27 [936847,953233,961423,977615,1010577,492805,526409,904015,969551,985935,904143,969679,1035215,746757]) else (tb 27 [1051535,953295,722181,1026959]))))))) >>> (27*(i%14)))%(1 <<< 27)
+def v7 (i : Nat) : State := let c := c7 i; ⟨c.testBit 0,vals (c>>>1),[]⟩
+theorem e10_0 : grange p v10 0 10 := link (len := 10) G11 p10 (by decide +kernel)
+theorem e10_10 : grange p v10 10 11 := link (len := 1) G11 p10 (by decide +kernel)
+theorem G10 : good p v10 11 := allGood (combine e10_0 e10_10)
+theorem e9_0 : grange p v9 0 10 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_10 : grange p v9 10 20 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_20 : grange p v9 20 30 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_30 : grange p v9 30 40 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_40 : grange p v9 40 50 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_50 : grange p v9 50 60 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_60 : grange p v9 60 70 := link (len := 10) G10 p9 (by decide +kernel)
+theorem e9_70 : grange p v9 70 77 := link (len := 7) G10 p9 (by decide +kernel)
+theorem G9 : good p v9 77 := allGood (combine (combine (combine e9_0 e9_10) (combine e9_20 e9_30)) (combine (combine e9_40 e9_50) (combine e9_60 e9_70)))
+theorem e8_0 : grange p v8 0 10 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_10 : grange p v8 10 20 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_20 : grange p v8 20 30 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_30 : grange p v8 30 40 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_40 : grange p v8 40 50 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_50 : grange p v8 50 60 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_60 : grange p v8 60 70 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_70 : grange p v8 70 80 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_80 : grange p v8 80 90 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_90 : grange p v8 90 100 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_100 : grange p v8 100 110 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_110 : grange p v8 110 120 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_120 : grange p v8 120 130 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_130 : grange p v8 130 140 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_140 : grange p v8 140 150 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_150 : grange p v8 150 160 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_160 : grange p v8 160 170 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_170 : grange p v8 170 180 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_180 : grange p v8 180 190 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_190 : grange p v8 190 200 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_200 : grange p v8 200 210 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_210 : grange p v8 210 220 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_220 : grange p v8 220 230 := link (len := 10) G9 p8 (by decide +kernel)
+theorem e8_230 : grange p v8 230 237 := link (len := 7) G9 p8 (by decide +kernel)
+theorem G8 : good p v8 237 := allGood (combine (combine (combine (combine e8_0 (combine e8_10 e8_20)) (combine e8_30 (combine e8_40 e8_50))) (combine (combine e8_60 (combine e8_70 e8_80)) (combine e8_90 (combine e8_100 e8_110)))) (combine (combine (combine e8_120 (combine e8_130 e8_140)) (combine e8_150 (combine e8_160 e8_170))) (combine (combine e8_180 (combine e8_190 e8_200)) (combine e8_210 (combine e8_220 e8_230)))))
+theorem e7_0 : grange p v7 0 10 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_10 : grange p v7 10 20 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_20 : grange p v7 20 30 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_30 : grange p v7 30 40 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_40 : grange p v7 40 50 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_50 : grange p v7 50 60 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_60 : grange p v7 60 70 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_70 : grange p v7 70 80 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_80 : grange p v7 80 90 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_90 : grange p v7 90 100 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_100 : grange p v7 100 110 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_110 : grange p v7 110 120 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_120 : grange p v7 120 130 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_130 : grange p v7 130 140 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_140 : grange p v7 140 150 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_150 : grange p v7 150 160 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_160 : grange p v7 160 170 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_170 : grange p v7 170 180 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_180 : grange p v7 180 190 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_190 : grange p v7 190 200 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_200 : grange p v7 200 210 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_210 : grange p v7 210 220 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_220 : grange p v7 220 230 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_230 : grange p v7 230 240 := emptyRange (len := 10) (by decide +kernel)
+theorem e7_240 : grange p v7 240 242 := emptyRange (len := 2) (by decide +kernel)
+theorem G7 : good p v7 242 := allGood (combine (combine (combine (combine e7_0 (combine e7_10 e7_20)) (combine e7_30 (combine e7_40 e7_50))) (combine (combine e7_60 (combine e7_70 e7_80)) (combine e7_90 (combine e7_100 e7_110)))) (combine (combine (combine e7_120 (combine e7_130 e7_140)) (combine e7_150 (combine e7_160 e7_170))) (combine (combine e7_180 (combine e7_190 e7_200)) (combine (combine e7_210 e7_220) (combine e7_230 e7_240)))))
 theorem b7_0 : range 7 v7 0 25 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_25 : range 7 v7 25 50 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_50 : range 7 v7 50 75 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_75 : range 7 v7 75 100 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_100 : range 7 v7 100 125 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_125 : range 7 v7 125 150 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_150 : range 7 v7 150 175 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_175 : range 7 v7 175 200 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_200 : range 7 v7 200 225 := base (a := 11) (b := 9) (len := 25) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem b7_225 : range 7 v7 225 242 := base (a := 11) (b := 9) (len := 17) (by decide +kernel)
-set_option maxHeartbeats 0 in
 theorem h7 : range 7 v7 0 242 := (join (join (join b7_0 b7_25) (join b7_50 (join b7_75 b7_100))) (join (join b7_125 b7_150) (join b7_175 (join b7_200 b7_225))))
 theorem H7 : stop 7 v7 242 := stopped G7 h7
-set_option maxHeartbeats 0 in
-theorem b8_0 : range 8 v8 0 6 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [5629777804265536,504475729693609376,522418671388270594,292103969682429966,3838501460574656,183708877141914787,513]) (len := 6) G7 H7 (OrbitGraph.sequence [11,0,9,24,1,28,40,4,40] 0) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_6 : range 8 v8 6 12 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [183592162108410979,2578647261446409,113891813527554049,111573392327607309,85830695652451,36536840111554659,254029176347664,108886013019170,496236528174]) (len := 6) G7 H7 (OrbitGraph.sequence [8,32,12,20,5,50,3,58,48,15,52,68,1,70,84,3,102,1] 12) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_12 : range 8 v8 12 18 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74309637766225319,471857671025268160,86814248142998627,1689950448191488,50841417704046624,122728621764809760,108089073264067683,37207507877265504,8135324554475969,3401682289728,16260712931280321,36087120527373313]) (len := 6) G7 H7 (OrbitGraph.sequence [72,100,98,92,112,60,80,108,92,82,94,17,116,13,120,152,1,172,9,156,180,1,196] 29) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_18 : range 8 v8 18 24 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [109232933418083,36135464747761731,109321255391705121,1688954485080067,36030377580573993,188028837699026992,1319414042539235,258077411456877601,1128134671115328,471933490082944066,5669794250784]) (len := 6) G7 H7 (OrbitGraph.sequence [124,160,172,204,3,128,164,188,3,132,168,192,208,216,212,136,196,220,212,144,200,5,8,1,144,1] 52) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_24 : range 8 v8 24 30 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [113716475144962061,2712945388785059,262584380484068386,46348025044645089,171865867297,70815422873600]) (len := 6) G7 H7 (OrbitGraph.sequence [224,1,32,228,1,200,244,248,5,16,3,148,0,48,116,224,3] 61) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_30 : range 8 v8 30 36 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72057779808895008,468388656038838274,175922028319749,106314173442,72058693584158753,1108378016]) (len := 6) G7 H7 (OrbitGraph.sequence [120,228,276,1,56,232,252,124,128,276,5,4,60,132,256,8,1,272,284,292,64,236,260,16,20,136,264,144,1,280,288,292] 70) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_36 : range 8 v8 36 42 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [15798243703128064,51805689434092544,110352484523835440,111922622594288673,520166859696245795]) (len := 6) G7 H7 (OrbitGraph.sequence [140,240,268,148,24,152,1,28,72,156,1,160,164,304,80,168,244,32,272,1,172,276,308,312,1] 76) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_42 : range 8 v8 42 48 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72058055795573760,15094145032290317,15510637918275]) (len := 6) G7 H7 (OrbitGraph.sequence [36,176,316,40,92,1,180,308,188,304,184] 80) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_48 : range 8 v8 48 54 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [468831763989738912,478507474367810048,72072206591492512,33]) (len := 6) G7 H7 (OrbitGraph.sequence [192,312,248,200,280,316,196,204,308,208,216,284,312,220,288,316] 81) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_54 : range 8 v8 54 60 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [122737397892293920,78885630066986092,123286460719116354,3379933204221315,578024293317739523,67109281]) (len := 6) G7 H7 (OrbitGraph.sequence [212,292,296,300,23,336] 81) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_60 : range 8 v8 60 66 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72092849347297346,49975002609489986,72515197033578509,90108345586810912,109250843026391040,469609229877019680,520166859728781408,428032]) (len := 6) G7 H7 (OrbitGraph.sequence [324,340,9,328,126,344,364,7,348,352,376,210,356,368,336,392,1,360,384,396,408,1,332,214,400] 93) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_66 : range 8 v8 66 72 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [292103989989834765,7889450236485068,108157894780814400,37190999533944835,599247796844997,1162218183885861,3412885200995392,36064433437422688,181416960]) (len := 6) G7 H7 (OrbitGraph.sequence [404,412,11,360,1,434,3,438,3,438,416,424,7,384,5,428,452,1,396,3] 104) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_72 : range 8 v8 72 78 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1140208623956992,483469571486908845,193528441801760,83899405]) (len := 6) G7 H7 (OrbitGraph.sequence [420,432,464,1,436,488,434,472,500,440,476,444,408,456,438,492,412] 125) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_78 : range 8 v8 78 84 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1128113962516512,74311592944141313,2281715009536,1094688]) (len := 6) G7 H7 (OrbitGraph.sequence [448,496,3,332,3,448,504,138,512,3,400,496,508,222,524,516] 126) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_84 : range 8 v8 84 90 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [110340458693069888,74323696196715906,87822463764797440,234200452075369568,70581345519686,38282865683791936,14743352490624034,33]) (len := 6) G7 H7 (OrbitGraph.sequence [324,416,3,328,504,5,420,508,528,536,1,332,540,336,544,548,340,424,3,342,554,1,558] 132) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_90 : range 8 v8 90 96 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1583297851360256,36030447360161792,74311595036409857,474004034760476834,2464]) (len := 6) G7 H7 (OrbitGraph.sequence [344,428,512,1,346,514,566,432,552,354,1,436,564,356,444,358,364,452,5,544,566,576,1,548] 141) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_96 : range 8 v8 96 102 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [2266162198382594,9964357748802,72131330103642176,2465180668755970,223000751472052290,84512898267743265,72445722749928482,12553116716066]) (len := 6) G7 H7 (OrbitGraph.sequence [368,584,456,372,460,5,532,1,558,464,528,552,588,1,468,556,592,376,472,384,342,554,604,3] 147) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_102 : range 8 v8 102 108 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [6803228264448,74309397074935874,78812993478985728,70577119299778,68360258]) (len := 6) G7 H7 (OrbitGraph.sequence [380,480,560,596,532,608,388,484,600,558,612,142,572,1,520,616,3,524,536,130,576,1,488,146,564,620] 154) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_108 : range 8 v8 108 114 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72233962642079746,2251837595975680,577586667243702272,1]) (len := 6) G7 H7 (OrbitGraph.sequence [150,580,624,396,346,1,392,400,540,134,544,628,404,492,496,514,566,632,500,354,568,604,218,584,548,628] 158) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_114 : range 8 v8 114 120 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [471870911740392448,448185200009412704,72064205517238656,85676147276351490,216187089089203302,426400]) (len := 6) G7 H7 (OrbitGraph.sequence [408,358,412,632,11,648,636,5,640,652,3] 159) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_120 : range 8 v8 120 126 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [439558807397348352,590266702447902733,109248575955895310,3486654485531008,483011507149779361,14746624]) (len := 6) G7 H7 (OrbitGraph.sequence [656,648,672,644,676,1,420,680,474,464,7,502,684,500] 170) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_126 : range 8 v8 126 132 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [75363254701,36486207814828102]) (len := 6) G7 H7 (OrbitGraph.sequence [696,1,508,700,290,634,524,1,696,414,704,1,708] 175) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_132 : range 8 v8 132 138 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [70437532928064,302165657592924546,2405181751712,78813062200760320,15094098209800256]) (len := 6) G7 H7 (OrbitGraph.sequence [324,636,680,1,528,1,328,640,700,536,3,332,644,720,336,648,724,548,364,652,576,724,368,656,584] 178) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_138 : range 8 v8 138 144 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [70371968751616,37154699073683462,1196474809516032,37191015270975522,468375464014021729,6490125]) (len := 6) G7 H7 (OrbitGraph.sequence [712,614,1,692,372,660,588,1,716,376,684,378,606,604,380,664,688,610,732,716,1,384,728,386,736,730,1,668] 182) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_144 : range 8 v8 144 150 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [2251801961562112,3591004976329728,13631488]) (len := 6) G7 H7 (OrbitGraph.sequence [388,692,730,392,672,286,724,628,396,704,398,706,400,676,720,294,404,696,706,408,410] 186) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_150 : range 8 v8 150 156 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74311663756724704,86884508945156098,223141557751060546,2346570622671341,85642148248488034,231412851552358,207618511]) (len := 6) G7 H7 (OrbitGraph.sequence [1,644,744,3,676,636,3,640,744,3,644,764] 186) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_156 : range 8 v8 156 162 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [92394229898739727,223015117503070370,468908935632598214,2289251997784653,15887945169979458,72147824858431941,167795776]) (len := 6) G7 H7 (OrbitGraph.sequence [648,768,652,3,768,656,756,5,668,1,660,780,5,760] 193) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_162 : range 8 v8 162 168 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72130370178449602,74395226632034368,74808778289512867]) (len := 6) G7 H7 (OrbitGraph.sequence [784,788,796,800,1,664,668,804,760,1,772,5,748,816,3] 202) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_168 : range 8 v8 168 174 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72130370178464962,504403158332807366,809770606507130880,71914934534144]) (len := 6) G7 H7 (OrbitGraph.sequence [820,828,808,752,824,776,832,672,676,764,768,1,808,494,488,704] 209) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_174 : range 8 v8 174 180 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1562731658656,441461719356684355,16334359152115117,14756615291970]) (len := 6) G7 H7 (OrbitGraph.sequence [458,708,416,680,1,840,452,490] 210) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_180 : range 8 v8 180 186 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72092815990982688,73198888349073442,36204718879847521,7882433219267585]) (len := 6) G7 H7 (OrbitGraph.sequence [486,1,468,728,1,460,1,846,470,476,478,480,688,482,690,736,692,694,1,496,696,498,698] 211) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_186 : range 8 v8 186 192 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [540803661087899648,371703651762374,72127964997290178,2]) (len := 6) G7 H7 (OrbitGraph.sequence [504,700,744,1,720,860,520,748,620,1,860,22,302,752,266,864] 215) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_192 : range 8 v8 192 198 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [72746303190401024,3662756733978954,237778391859103073,288272363953589350,9016107321009152,21610489138416936,304225]) (len := 6) G7 H7 (OrbitGraph.sequence [712,756,1,840,868,1,870,874,3,532,716,760,1,876,880,872,870] 217) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_198 : range 8 v8 198 204 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1301830860614258,3596062373871629,104360583363,288239868044738816,10133374043065600,298479199183962402,222310403]) (len := 6) G7 H7 (OrbitGraph.sequence [860,3,862,890,894,890,7,4,540,764,720,900,890,1,8,544,724,768,884,888,904,12,892] 222) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_204 : range 8 v8 204 210 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [327964856037670912,115053314726728800,225641126745558210,111685305322538150,185763728489]) (len := 6) G7 H7 (OrbitGraph.sequence [16,1,896,908,888,892,912,1] 229) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_210 : range 8 v8 210 216 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [10242063624898658,322265424169123,5629501681762306,6776559796224,118691216173826147]) (len := 6) G7 H7 (OrbitGraph.sequence [884,572,772,1,580,776,830,924,580,904,1,898,622,1,236,928,898,240,822,932] 231) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_216 : range 8 v8 216 222 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [2258467817523264,223141557679884354,37157516638947393,42864529528522785,295030896375136361,6]) (len := 6) G7 H7 (OrbitGraph.sequence [780,1,592,784,844,602,788,936,848,796,798,852,876,878] 234) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_222 : range 8 v8 222 228 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [1125903130167296,46488770361630752,10423481977012480,108089802639909896,70370891661315]) (len := 6) G7 H7 (OrbitGraph.sequence [800,802,936,592,1,880,882,938,594,596,732,804,878,1,940,882,1,946,1,616,816,934,624] 235) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_228 : range 8 v8 228 234 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [175921927553024,3401614098433]) (len := 6) G7 H7 (OrbitGraph.sequence [824,270,924,832,834,864,624,1,908,910,866,626,256,902,956,906,260,930,910] 239) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b8_234 : range 8 v8 234 237 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [223139734903324672,9229]) (len := 3) G7 H7 (OrbitGraph.sequence [296,1,914,1,960,922,964] 240) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
+theorem b8_0 : range 8 v8 0 6 := by apply SoloOrbit.move p 5 lib (tb 60 [5629777804265536,504475729693609376,522418671388270594,292103969682429966,3838501460574656,183708877141914787,513]) (len := 6) G7 H7 (jj [11,0,9,24,1,28,40,4,40] 0) <;> decide +kernel
+theorem b8_6 : range 8 v8 6 12 := by apply SoloOrbit.move p 5 lib (tb 60 [183592162108410979,2578647261446409,113891813527554049,111573392327607309,85830695652451,36536840111554659,254029176347664,108886013019170,496236528174]) (len := 6) G7 H7 (jj [8,32,12,20,5,50,3,58,48,15,52,68,1,70,84,3,102,1] 12) <;> decide +kernel
+theorem b8_12 : range 8 v8 12 18 := by apply SoloOrbit.move p 5 lib (tb 60 [74309637766225319,471857671025268160,86814248142998627,1689950448191488,50841417704046624,122728621764809760,108089073264067683,37207507877265504,8135324554475969,3401682289728,16260712931280321,36087120527373313]) (len := 6) G7 H7 (jj [72,100,98,92,112,60,80,108,92,82,94,17,116,13,120,152,1,172,9,156,180,1,196] 29) <;> decide +kernel
+theorem b8_18 : range 8 v8 18 24 := by apply SoloOrbit.move p 5 lib (tb 60 [109232933418083,36135464747761731,109321255391705121,1688954485080067,36030377580573993,188028837699026992,1319414042539235,258077411456877601,1128134671115328,471933490082944066,5669794250784]) (len := 6) G7 H7 (jj [124,160,172,204,3,128,164,188,3,132,168,192,208,216,212,136,196,220,212,144,200,5,8,1,144,1] 52) <;> decide +kernel
+theorem b8_24 : range 8 v8 24 30 := by apply SoloOrbit.move p 5 lib (tb 60 [113716475144962061,2712945388785059,262584380484068386,46348025044645089,171865867297,70815422873600]) (len := 6) G7 H7 (jj [224,1,32,228,1,200,244,248,5,16,3,148,0,48,116,224,3] 61) <;> decide +kernel
+theorem b8_30 : range 8 v8 30 36 := by apply SoloOrbit.move p 5 lib (tb 60 [72057779808895008,468388656038838274,175922028319749,106314173442,72058693584158753,1108378016]) (len := 6) G7 H7 (jj [120,228,276,1,56,232,252,124,128,276,5,4,60,132,256,8,1,272,284,292,64,236,260,16,20,136,264,144,1,280,288,292] 70) <;> decide +kernel
+theorem b8_36 : range 8 v8 36 42 := by apply SoloOrbit.move p 5 lib (tb 60 [15798243703128064,51805689434092544,110352484523835440,111922622594288673,520166859696245795]) (len := 6) G7 H7 (jj [140,240,268,148,24,152,1,28,72,156,1,160,164,304,80,168,244,32,272,1,172,276,308,312,1] 76) <;> decide +kernel
+theorem b8_42 : range 8 v8 42 48 := by apply SoloOrbit.move p 5 lib (tb 60 [72058055795573760,15094145032290317,15510637918275]) (len := 6) G7 H7 (jj [36,176,316,40,92,1,180,308,188,304,184] 80) <;> decide +kernel
+theorem b8_48 : range 8 v8 48 54 := by apply SoloOrbit.move p 5 lib (tb 60 [468831763989738912,478507474367810048,72072206591492512,33]) (len := 6) G7 H7 (jj [192,312,248,200,280,316,196,204,308,208,216,284,312,220,288,316] 81) <;> decide +kernel
+theorem b8_54 : range 8 v8 54 60 := by apply SoloOrbit.move p 5 lib (tb 60 [122737397892293920,78885630066986092,123286460719116354,3379933204221315,578024293317739523,67109281]) (len := 6) G7 H7 (jj [212,292,296,300,23,336] 81) <;> decide +kernel
+theorem b8_60 : range 8 v8 60 66 := by apply SoloOrbit.move p 5 lib (tb 60 [72092849347297346,49975002609489986,72515197033578509,90108345586810912,109250843026391040,469609229877019680,520166859728781408,428032]) (len := 6) G7 H7 (jj [324,340,9,328,126,344,364,7,348,352,376,210,356,368,336,392,1,360,384,396,408,1,332,214,400] 93) <;> decide +kernel
+theorem b8_66 : range 8 v8 66 72 := by apply SoloOrbit.move p 5 lib (tb 60 [292103989989834765,7889450236485068,108157894780814400,37190999533944835,599247796844997,1162218183885861,3412885200995392,36064433437422688,181416960]) (len := 6) G7 H7 (jj [404,412,11,360,1,434,3,438,3,438,416,424,7,384,5,428,452,1,396,3] 104) <;> decide +kernel
+theorem b8_72 : range 8 v8 72 78 := by apply SoloOrbit.move p 5 lib (tb 60 [1140208623956992,483469571486908845,193528441801760,83899405]) (len := 6) G7 H7 (jj [420,432,464,1,436,488,434,472,500,440,476,444,408,456,438,492,412] 125) <;> decide +kernel
+theorem b8_78 : range 8 v8 78 84 := by apply SoloOrbit.move p 5 lib (tb 60 [1128113962516512,74311592944141313,2281715009536,1094688]) (len := 6) G7 H7 (jj [448,496,3,332,3,448,504,138,512,3,400,496,508,222,524,516] 126) <;> decide +kernel
+theorem b8_84 : range 8 v8 84 90 := by apply SoloOrbit.move p 5 lib (tb 60 [110340458693069888,74323696196715906,87822463764797440,234200452075369568,70581345519686,38282865683791936,14743352490624034,33]) (len := 6) G7 H7 (jj [324,416,3,328,504,5,420,508,528,536,1,332,540,336,544,548,340,424,3,342,554,1,558] 132) <;> decide +kernel
+theorem b8_90 : range 8 v8 90 96 := by apply SoloOrbit.move p 5 lib (tb 60 [1583297851360256,36030447360161792,74311595036409857,474004034760476834,2464]) (len := 6) G7 H7 (jj [344,428,512,1,346,514,566,432,552,354,1,436,564,356,444,358,364,452,5,544,566,576,1,548] 141) <;> decide +kernel
+theorem b8_96 : range 8 v8 96 102 := by apply SoloOrbit.move p 5 lib (tb 60 [2266162198382594,9964357748802,72131330103642176,2465180668755970,223000751472052290,84512898267743265,72445722749928482,12553116716066]) (len := 6) G7 H7 (jj [368,584,456,372,460,5,532,1,558,464,528,552,588,1,468,556,592,376,472,384,342,554,604,3] 147) <;> decide +kernel
+theorem b8_102 : range 8 v8 102 108 := by apply SoloOrbit.move p 5 lib (tb 60 [6803228264448,74309397074935874,78812993478985728,70577119299778,68360258]) (len := 6) G7 H7 (jj [380,480,560,596,532,608,388,484,600,558,612,142,572,1,520,616,3,524,536,130,576,1,488,146,564,620] 154) <;> decide +kernel
+theorem b8_108 : range 8 v8 108 114 := by apply SoloOrbit.move p 5 lib (tb 60 [72233962642079746,2251837595975680,577586667243702272,1]) (len := 6) G7 H7 (jj [150,580,624,396,346,1,392,400,540,134,544,628,404,492,496,514,566,632,500,354,568,604,218,584,548,628] 158) <;> decide +kernel
+theorem b8_114 : range 8 v8 114 120 := by apply SoloOrbit.move p 5 lib (tb 60 [471870911740392448,448185200009412704,72064205517238656,85676147276351490,216187089089203302,426400]) (len := 6) G7 H7 (jj [408,358,412,632,11,648,636,5,640,652,3] 159) <;> decide +kernel
+theorem b8_120 : range 8 v8 120 126 := by apply SoloOrbit.move p 5 lib (tb 60 [439558807397348352,590266702447902733,109248575955895310,3486654485531008,483011507149779361,14746624]) (len := 6) G7 H7 (jj [656,648,672,644,676,1,420,680,474,464,7,502,684,500] 170) <;> decide +kernel
+theorem b8_126 : range 8 v8 126 132 := by apply SoloOrbit.move p 5 lib (tb 60 [75363254701,36486207814828102]) (len := 6) G7 H7 (jj [696,1,508,700,290,634,524,1,696,414,704,1,708] 175) <;> decide +kernel
+theorem b8_132 : range 8 v8 132 138 := by apply SoloOrbit.move p 5 lib (tb 60 [70437532928064,302165657592924546,2405181751712,78813062200760320,15094098209800256]) (len := 6) G7 H7 (jj [324,636,680,1,528,1,328,640,700,536,3,332,644,720,336,648,724,548,364,652,576,724,368,656,584] 178) <;> decide +kernel
+theorem b8_138 : range 8 v8 138 144 := by apply SoloOrbit.move p 5 lib (tb 60 [70371968751616,37154699073683462,1196474809516032,37191015270975522,468375464014021729,6490125]) (len := 6) G7 H7 (jj [712,614,1,692,372,660,588,1,716,376,684,378,606,604,380,664,688,610,732,716,1,384,728,386,736,730,1,668] 182) <;> decide +kernel
+theorem b8_144 : range 8 v8 144 150 := by apply SoloOrbit.move p 5 lib (tb 60 [2251801961562112,3591004976329728,13631488]) (len := 6) G7 H7 (jj [388,692,730,392,672,286,724,628,396,704,398,706,400,676,720,294,404,696,706,408,410] 186) <;> decide +kernel
+theorem b8_150 : range 8 v8 150 156 := by apply SoloOrbit.move p 5 lib (tb 60 [74311663756724704,86884508945156098,223141557751060546,2346570622671341,85642148248488034,231412851552358,207618511]) (len := 6) G7 H7 (jj [1,644,744,3,676,636,3,640,744,3,644,764] 186) <;> decide +kernel
+theorem b8_156 : range 8 v8 156 162 := by apply SoloOrbit.move p 5 lib (tb 60 [92394229898739727,223015117503070370,468908935632598214,2289251997784653,15887945169979458,72147824858431941,167795776]) (len := 6) G7 H7 (jj [648,768,652,3,768,656,756,5,668,1,660,780,5,760] 193) <;> decide +kernel
+theorem b8_162 : range 8 v8 162 168 := by apply SoloOrbit.move p 5 lib (tb 60 [72130370178449602,74395226632034368,74808778289512867]) (len := 6) G7 H7 (jj [784,788,796,800,1,664,668,804,760,1,772,5,748,816,3] 202) <;> decide +kernel
+theorem b8_168 : range 8 v8 168 174 := by apply SoloOrbit.move p 5 lib (tb 60 [72130370178464962,504403158332807366,809770606507130880,71914934534144]) (len := 6) G7 H7 (jj [820,828,808,752,824,776,832,672,676,764,768,1,808,494,488,704] 209) <;> decide +kernel
+theorem b8_174 : range 8 v8 174 180 := by apply SoloOrbit.move p 5 lib (tb 60 [1562731658656,441461719356684355,16334359152115117,14756615291970]) (len := 6) G7 H7 (jj [458,708,416,680,1,840,452,490] 210) <;> decide +kernel
+theorem b8_180 : range 8 v8 180 186 := by apply SoloOrbit.move p 5 lib (tb 60 [72092815990982688,73198888349073442,36204718879847521,7882433219267585]) (len := 6) G7 H7 (jj [486,1,468,728,1,460,1,846,470,476,478,480,688,482,690,736,692,694,1,496,696,498,698] 211) <;> decide +kernel
+theorem b8_186 : range 8 v8 186 192 := by apply SoloOrbit.move p 5 lib (tb 60 [540803661087899648,371703651762374,72127964997290178,2]) (len := 6) G7 H7 (jj [504,700,744,1,720,860,520,748,620,1,860,22,302,752,266,864] 215) <;> decide +kernel
+theorem b8_192 : range 8 v8 192 198 := by apply SoloOrbit.move p 5 lib (tb 60 [72746303190401024,3662756733978954,237778391859103073,288272363953589350,9016107321009152,21610489138416936,304225]) (len := 6) G7 H7 (jj [712,756,1,840,868,1,870,874,3,532,716,760,1,876,880,872,870] 217) <;> decide +kernel
+theorem b8_198 : range 8 v8 198 204 := by apply SoloOrbit.move p 5 lib (tb 60 [1301830860614258,3596062373871629,104360583363,288239868044738816,10133374043065600,298479199183962402,222310403]) (len := 6) G7 H7 (jj [860,3,862,890,894,890,7,4,540,764,720,900,890,1,8,544,724,768,884,888,904,12,892] 222) <;> decide +kernel
+theorem b8_204 : range 8 v8 204 210 := by apply SoloOrbit.move p 5 lib (tb 60 [327964856037670912,115053314726728800,225641126745558210,111685305322538150,185763728489]) (len := 6) G7 H7 (jj [16,1,896,908,888,892,912,1] 229) <;> decide +kernel
+theorem b8_210 : range 8 v8 210 216 := by apply SoloOrbit.move p 5 lib (tb 60 [10242063624898658,322265424169123,5629501681762306,6776559796224,118691216173826147]) (len := 6) G7 H7 (jj [884,572,772,1,580,776,830,924,580,904,1,898,622,1,236,928,898,240,822,932] 231) <;> decide +kernel
+theorem b8_216 : range 8 v8 216 222 := by apply SoloOrbit.move p 5 lib (tb 60 [2258467817523264,223141557679884354,37157516638947393,42864529528522785,295030896375136361,6]) (len := 6) G7 H7 (jj [780,1,592,784,844,602,788,936,848,796,798,852,876,878] 234) <;> decide +kernel
+theorem b8_222 : range 8 v8 222 228 := by apply SoloOrbit.move p 5 lib (tb 60 [1125903130167296,46488770361630752,10423481977012480,108089802639909896,70370891661315]) (len := 6) G7 H7 (jj [800,802,936,592,1,880,882,938,594,596,732,804,878,1,940,882,1,946,1,616,816,934,624] 235) <;> decide +kernel
+theorem b8_228 : range 8 v8 228 234 := by apply SoloOrbit.move p 5 lib (tb 60 [175921927553024,3401614098433]) (len := 6) G7 H7 (jj [824,270,924,832,834,864,624,1,908,910,866,626,256,902,956,906,260,930,910] 239) <;> decide +kernel
+theorem b8_234 : range 8 v8 234 237 := by apply SoloOrbit.move p 5 lib (tb 60 [223139734903324672,9229]) (len := 3) G7 H7 (jj [296,1,914,1,960,922,964] 240) <;> decide +kernel
 theorem h8 : range 8 v8 0 237 := (join (join (join (join (join b8_0 b8_6) (join b8_12 (join b8_18 b8_24))) (join (join b8_30 b8_36) (join b8_42 (join b8_48 b8_54)))) (join (join (join b8_60 b8_66) (join b8_72 (join b8_78 b8_84))) (join (join b8_90 b8_96) (join b8_102 (join b8_108 b8_114))))) (join (join (join (join b8_120 b8_126) (join b8_132 (join b8_138 b8_144))) (join (join b8_150 b8_156) (join b8_162 (join b8_168 b8_174)))) (join (join (join b8_180 b8_186) (join b8_192 (join b8_198 b8_204))) (join (join b8_210 b8_216) (join b8_222 (join b8_228 b8_234))))))
 theorem H8 : stop 8 v8 237 := stopped G8 h8
-set_option maxHeartbeats 0 in
-theorem b9_0 : range 9 v9 0 6 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [122832047901346913,1128170872995939,297276062007591362,122836581152227342,72092854653132001,253345106170479630,255622195281245287,73219812222830816,19633980244526094,253362698878763041,186019886272722023,182471719963923683,180184838996772129,180184672462083073,36104664568201248,113891813527554112,2325481090188301,2324404121960546,72166552428973475,37158098542462978,496136356864]) (len := 6) G8 H8 (OrbitGraph.sequence [25,42,1,50,25,24,1,88,0,36,56,92,17,4,40,60,96,116,15] 0) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_6 : range 9 v9 6 12 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [37191015202849831,253370810330480673,111499277331660807,252709725337597952,73259429033674818,249768568927458,108144699605712962,48448915833455649,400155199986371689,15845064249016323,12878581306852385,5805426766676131,108206344239156229,2746580127036517,36029938408096769,44375190860366849,758856991844244483,74416080878567426,73185695183735872,3838810734572640,3483461211981827,17626963193857]) (len := 6) G8 H8 (OrbitGraph.sequence [12,64,100,120,148,3,164,7,16,48,68,152,180,1,176,200,72,76,128,156,184,164,204,5,20,52,80,104,24,1,132,160,192,176,208,216,32,84,108,88,1,140,172,196,200,212,216,1,74,17] 45) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_12 : range 9 v9 12 18 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [37191015202849831,476298991885320225,73219813297619168,1145072644097024,2251870755109317,3843247401109666,195979222440971431,110340495121581058,111466772986988610,49613331902772323,255016749810257090,506691277432031234,7889037919624194,36100300776440896,36081608521973792,74385328940588096,181277760911815909,73253868062917794,74382032488169538,1161154139326529,1196339552649282,13664675]) (len := 6) G8 H8 (OrbitGraph.sequence [15,256,9,86,5,260,1,312,228,268,316,9,232,272,320,7,234,366,1,322,370,236,276,5,352,1,370,240,280,336,356,11] 67) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_18 : range 9 v9 18 24 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [2324369730765893,2251870747822242,178123064742976,74417217294349472,72128068011952576,108089693252452418,2469574056558624,74487516889159746,37371513491436742,72129131113973793,1161188468668491,3390242202695009,193021516822120512,81854466,72059243513000973,576545428657406016]) (len := 6) G8 H8 (OrbitGraph.sequence [244,284,324,1,340,58,360,376,13,288,328,344,78,364,380,396,424,3,292,90,368,428,248,296,256,234,366,404,436,448,3,252,304,260,348,82,372,384,352,440,452,456,264,308,332,312,322,388,370,444,460] 104) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_24 : range 9 v9 24 30 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [108159029794048067,72163597458246765,14006681954486659,109247510806036590,108547124459113581,111465225802222624,508026329006179,1196344014287872,2254069773110336,106003127435342,517986600146569602,15094164882857996,74381963835736256,110340458682517506,1233653122271266,432380854906423682,437268908]) (len := 6) G8 H8 (OrbitGraph.sequence [13,298,3,288,7,214,462,1,328,3,508,228,464,488,512,3,344,3,236,468,1,380,1,540,240,472,492,1,528,406,1,396,9] 116) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_30 : range 9 v9 30 36 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [216172784261267520,506654959589196192,17627619963904,6769707050860610,39409177940035618,111584041732441091,37191084965639585,72057609540124675,14293657662477]) (len := 6) G8 H8 (OrbitGraph.sequence [244,476,496,516,532,130,438,544,424,7,248,500,250,450,560,448,252,480,504,210,458,548,540,580,452,1,256,520,258,568,584,596,522,260,484,536,218,588,264,524,508,592,522] 145) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_36 : range 9 v9 36 42 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [476331597830883399,92410910579101095,89137579645539392,111569727715868739,74733911170711971,80026236255997382,80122526035052704,180320496511942738,506725397758542917,73256063895406594,1197439635750946,2322620616900706,72130230607841282,5699956392495106,6969222676788384,77757533386901666,222032291307100358,6]) (len := 6) G8 H8 (OrbitGraph.sequence [5,484,464,600,7,468,5,624,472,1,612,9,476,604,1,616,628,9,608,632,672,1] 150) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_42 : range 9 v9 42 48 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [110352933427677666,468831758098382286,469502906935515346,541559435739347981,75435754509110272,72601315694808161,175940115169709]) (len := 6) G8 H8 (OrbitGraph.sequence [652,480,484,620,636,624,680,684,310,3,292,520,1,268,488,3,276,3,698,294] 173) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_48 : range 9 v9 48 54 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74311629383173153,37155830831808590,37192114714477601,108886044476449,36500659353190819,37384484816896,504932470216459680,16328883705394208,498628537254336,481083536416,2162366479]) (len := 6) G8 H8 (OrbitGraph.sequence [280,492,1,704,282,1,706,726,494,568,3,722,1,284,496,692,286,712,714,498,584,694,1,300,302,728,304,504,306,506,596,312,508,314,740,510,316,512,600,3,536] 180) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_54 : range 9 v9 54 60 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74379831317430338,72130198314680386,50667694833271872,2252162807695776,2258605258774991,218497151848749122,73401410358064326,469500261656756802,2330965759231407,288245838671906883,45037131496300643,469500373092109411]) (len := 6) G8 H8 (OrbitGraph.sequence [324,516,604,692,744,142,446,3,428,3,594,588,740,748,34,756,608,696,110,390,226,760,332,524,700,334,526,336,528,612,704,11] 188) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_60 : range 9 v9 60 66 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [288758230855720960,113821449344798979,75557786259456008,111479563734765132,289461932357946787,504967586761875560,111682453430704128,219556082577670563,288234191364200456,3838501407771650,9012971980469411,288234207301440840,108406455545111552,118506737903075429,11477389578084645]) (len := 6) G8 H8 (OrbitGraph.sequence [0,340,532,616,744,13,758,708,748,772,792,3,750,822,826,796,1,822,1,20,348,620,536,804,828,822,1,24,352,540,624,1,808,820,832,28,812,824] 198) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_66 : range 9 v9 66 72 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74309393921081345,186056102335742021,36489669567881217,79075956241106080,256040182701096966,180461957736008941,125156516479321093,122832019880222720,297351938688787555,111790821053833221,74381963766597698,74380930895054850,108088591155987520,74590903221649518,288521817602129920,288513225786426408,36030205868903713,87890561486301472,36380675438616896,1134697345450304,48355180552]) (len := 6) G8 H8 (OrbitGraph.sequence [92,376,544,628,674,712,1,798,1,808,1,430,1,632,634,716,832,834,104,384,548,636,830,834,1,552,640,720,768,414,1,790,3,400,1,578,572,1,736,392,556,644,650,724,864,778,9,780,870,874,402,408,564,656,658,732,572,410,896,900,780,1,898,902,782,906,566,574] 211) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b9_72 : range 9 v9 72 77 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [2147485696,288512128153878536,1126071713931269,2744381291369472,5629504906232069,471857622673526016,103910401,13972275200]) (len := 5) G8 H8 (OrbitGraph.sequence [416,664,146,844,1,858,1,432,112,420,668,678,752,908,802,850,9,816,766,914,434,132,440,580,680,682,588,804,134,442,928,808,1,806,930,810,938,582,590,136,138,852,932,816,854,934,818,220,1,936,838,862,1] 227) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
+theorem b9_0 : range 9 v9 0 6 := by apply SoloOrbit.move p 5 lib (tb 60 [122832047901346913,1128170872995939,297276062007591362,122836581152227342,72092854653132001,253345106170479630,255622195281245287,73219812222830816,19633980244526094,253362698878763041,186019886272722023,182471719963923683,180184838996772129,180184672462083073,36104664568201248,113891813527554112,2325481090188301,2324404121960546,72166552428973475,37158098542462978,496136356864]) (len := 6) G8 H8 (jj [25,42,1,50,25,24,1,88,0,36,56,92,17,4,40,60,96,116,15] 0) <;> decide +kernel
+theorem b9_6 : range 9 v9 6 12 := by apply SoloOrbit.move p 5 lib (tb 60 [37191015202849831,253370810330480673,111499277331660807,252709725337597952,73259429033674818,249768568927458,108144699605712962,48448915833455649,400155199986371689,15845064249016323,12878581306852385,5805426766676131,108206344239156229,2746580127036517,36029938408096769,44375190860366849,758856991844244483,74416080878567426,73185695183735872,3838810734572640,3483461211981827,17626963193857]) (len := 6) G8 H8 (jj [12,64,100,120,148,3,164,7,16,48,68,152,180,1,176,200,72,76,128,156,184,164,204,5,20,52,80,104,24,1,132,160,192,176,208,216,32,84,108,88,1,140,172,196,200,212,216,1,74,17] 45) <;> decide +kernel
+theorem b9_12 : range 9 v9 12 18 := by apply SoloOrbit.move p 5 lib (tb 60 [37191015202849831,476298991885320225,73219813297619168,1145072644097024,2251870755109317,3843247401109666,195979222440971431,110340495121581058,111466772986988610,49613331902772323,255016749810257090,506691277432031234,7889037919624194,36100300776440896,36081608521973792,74385328940588096,181277760911815909,73253868062917794,74382032488169538,1161154139326529,1196339552649282,13664675]) (len := 6) G8 H8 (jj [15,256,9,86,5,260,1,312,228,268,316,9,232,272,320,7,234,366,1,322,370,236,276,5,352,1,370,240,280,336,356,11] 67) <;> decide +kernel
+theorem b9_18 : range 9 v9 18 24 := by apply SoloOrbit.move p 5 lib (tb 60 [2324369730765893,2251870747822242,178123064742976,74417217294349472,72128068011952576,108089693252452418,2469574056558624,74487516889159746,37371513491436742,72129131113973793,1161188468668491,3390242202695009,193021516822120512,81854466,72059243513000973,576545428657406016]) (len := 6) G8 H8 (jj [244,284,324,1,340,58,360,376,13,288,328,344,78,364,380,396,424,3,292,90,368,428,248,296,256,234,366,404,436,448,3,252,304,260,348,82,372,384,352,440,452,456,264,308,332,312,322,388,370,444,460] 104) <;> decide +kernel
+theorem b9_24 : range 9 v9 24 30 := by apply SoloOrbit.move p 5 lib (tb 60 [108159029794048067,72163597458246765,14006681954486659,109247510806036590,108547124459113581,111465225802222624,508026329006179,1196344014287872,2254069773110336,106003127435342,517986600146569602,15094164882857996,74381963835736256,110340458682517506,1233653122271266,432380854906423682,437268908]) (len := 6) G8 H8 (jj [13,298,3,288,7,214,462,1,328,3,508,228,464,488,512,3,344,3,236,468,1,380,1,540,240,472,492,1,528,406,1,396,9] 116) <;> decide +kernel
+theorem b9_30 : range 9 v9 30 36 := by apply SoloOrbit.move p 5 lib (tb 60 [216172784261267520,506654959589196192,17627619963904,6769707050860610,39409177940035618,111584041732441091,37191084965639585,72057609540124675,14293657662477]) (len := 6) G8 H8 (jj [244,476,496,516,532,130,438,544,424,7,248,500,250,450,560,448,252,480,504,210,458,548,540,580,452,1,256,520,258,568,584,596,522,260,484,536,218,588,264,524,508,592,522] 145) <;> decide +kernel
+theorem b9_36 : range 9 v9 36 42 := by apply SoloOrbit.move p 5 lib (tb 60 [476331597830883399,92410910579101095,89137579645539392,111569727715868739,74733911170711971,80026236255997382,80122526035052704,180320496511942738,506725397758542917,73256063895406594,1197439635750946,2322620616900706,72130230607841282,5699956392495106,6969222676788384,77757533386901666,222032291307100358,6]) (len := 6) G8 H8 (jj [5,484,464,600,7,468,5,624,472,1,612,9,476,604,1,616,628,9,608,632,672,1] 150) <;> decide +kernel
+theorem b9_42 : range 9 v9 42 48 := by apply SoloOrbit.move p 5 lib (tb 60 [110352933427677666,468831758098382286,469502906935515346,541559435739347981,75435754509110272,72601315694808161,175940115169709]) (len := 6) G8 H8 (jj [652,480,484,620,636,624,680,684,310,3,292,520,1,268,488,3,276,3,698,294] 173) <;> decide +kernel
+theorem b9_48 : range 9 v9 48 54 := by apply SoloOrbit.move p 5 lib (tb 60 [74311629383173153,37155830831808590,37192114714477601,108886044476449,36500659353190819,37384484816896,504932470216459680,16328883705394208,498628537254336,481083536416,2162366479]) (len := 6) G8 H8 (jj [280,492,1,704,282,1,706,726,494,568,3,722,1,284,496,692,286,712,714,498,584,694,1,300,302,728,304,504,306,506,596,312,508,314,740,510,316,512,600,3,536] 180) <;> decide +kernel
+theorem b9_54 : range 9 v9 54 60 := by apply SoloOrbit.move p 5 lib (tb 60 [74379831317430338,72130198314680386,50667694833271872,2252162807695776,2258605258774991,218497151848749122,73401410358064326,469500261656756802,2330965759231407,288245838671906883,45037131496300643,469500373092109411]) (len := 6) G8 H8 (jj [324,516,604,692,744,142,446,3,428,3,594,588,740,748,34,756,608,696,110,390,226,760,332,524,700,334,526,336,528,612,704,11] 188) <;> decide +kernel
+theorem b9_60 : range 9 v9 60 66 := by apply SoloOrbit.move p 5 lib (tb 60 [288758230855720960,113821449344798979,75557786259456008,111479563734765132,289461932357946787,504967586761875560,111682453430704128,219556082577670563,288234191364200456,3838501407771650,9012971980469411,288234207301440840,108406455545111552,118506737903075429,11477389578084645]) (len := 6) G8 H8 (jj [0,340,532,616,744,13,758,708,748,772,792,3,750,822,826,796,1,822,1,20,348,620,536,804,828,822,1,24,352,540,624,1,808,820,832,28,812,824] 198) <;> decide +kernel
+theorem b9_66 : range 9 v9 66 72 := by apply SoloOrbit.move p 5 lib (tb 60 [74309393921081345,186056102335742021,36489669567881217,79075956241106080,256040182701096966,180461957736008941,125156516479321093,122832019880222720,297351938688787555,111790821053833221,74381963766597698,74380930895054850,108088591155987520,74590903221649518,288521817602129920,288513225786426408,36030205868903713,87890561486301472,36380675438616896,1134697345450304,48355180552]) (len := 6) G8 H8 (jj [92,376,544,628,674,712,1,798,1,808,1,430,1,632,634,716,832,834,104,384,548,636,830,834,1,552,640,720,768,414,1,790,3,400,1,578,572,1,736,392,556,644,650,724,864,778,9,780,870,874,402,408,564,656,658,732,572,410,896,900,780,1,898,902,782,906,566,574] 211) <;> decide +kernel
+theorem b9_72 : range 9 v9 72 77 := by apply SoloOrbit.move p 5 lib (tb 60 [2147485696,288512128153878536,1126071713931269,2744381291369472,5629504906232069,471857622673526016,103910401,13972275200]) (len := 5) G8 H8 (jj [416,664,146,844,1,858,1,432,112,420,668,678,752,908,802,850,9,816,766,914,434,132,440,580,680,682,588,804,134,442,928,808,1,806,930,810,938,582,590,136,138,852,932,816,854,934,818,220,1,936,838,862,1] 227) <;> decide +kernel
 theorem h9 : range 9 v9 0 77 := (join (join (join b9_0 (join b9_6 b9_12)) (join b9_18 (join b9_24 b9_30))) (join (join b9_36 (join b9_42 b9_48)) (join (join b9_54 b9_60) (join b9_66 b9_72))))
 theorem H9 : stop 9 v9 77 := stopped G9 h9
-set_option maxHeartbeats 0 in
-theorem b10_0 : range 10 v10 0 6 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [360334160483913953,256040222298482720,506656059973405933,38632991401377824,2322239499339841,38358698668001346,2287052940904514,3638528155130914,2324403081780231,74380313443631138,506657159319193603,74346882475822082,471861362518163520,1233655271165315,1129301724400002,542721155707320396,87892762717882594,74311629451527232,122831083644454977,74945152325623207,510051830636480577,38281939514328096,1162424390584322,252237898484580385,7895847517195683,37191016277672961,36642324611104800,7953936319414320,74387530046242882,476328265038956544,2787780768828839,78179676930082818,32800]) (len := 6) G9 H9 (OrbitGraph.sequence [29,10,17,44,7,34,86,5,76,9,96,17,48,100,3,50,5,186,190,102,132,3,182,1,52,104,144,180,1,42,94,5,80,1,142,136,1,208] 0) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
-theorem b10_6 : range 10 v10 6 11 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [75437570091158639,111570758505431426,3381115397180515,289400553148096515,513693035203233024,288231724201542656,41731038266785858,188028837692869863,288266943511829605,5806015212855461,38326948158506149,360782750422206720,360324264854825000,108130372630618120,288231545624757261,542859747825549378,36204758613139616,45317751498249376,180145359523323905,180602653276910693,506654958154678383,176030316923906,471861362616860837,291890001186294787,1689950454027520]) (len := 5) G9 H9 (OrbitGraph.sequence [0,56,108,148,184,212,13,222,12,64,112,152,166,188,1,250,3,256,226,82,68,116,156,158,192,1,236,70,1,238,282,118,1,278,16,72,120,160,162,196,216,1,240,18,74,264,1,242,266,294,122,3,218,290,36,88,128,172,174,204,136,252,38,90,272,256,1,296,254,274,258,306,130,138] 59) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
+theorem b10_0 : range 10 v10 0 6 := by apply SoloOrbit.move p 5 lib (tb 60 [360334160483913953,256040222298482720,506656059973405933,38632991401377824,2322239499339841,38358698668001346,2287052940904514,3638528155130914,2324403081780231,74380313443631138,506657159319193603,74346882475822082,471861362518163520,1233655271165315,1129301724400002,542721155707320396,87892762717882594,74311629451527232,122831083644454977,74945152325623207,510051830636480577,38281939514328096,1162424390584322,252237898484580385,7895847517195683,37191016277672961,36642324611104800,7953936319414320,74387530046242882,476328265038956544,2787780768828839,78179676930082818,32800]) (len := 6) G9 H9 (jj [29,10,17,44,7,34,86,5,76,9,96,17,48,100,3,50,5,186,190,102,132,3,182,1,52,104,144,180,1,42,94,5,80,1,142,136,1,208] 0) <;> decide +kernel
+theorem b10_6 : range 10 v10 6 11 := by apply SoloOrbit.move p 5 lib (tb 60 [75437570091158639,111570758505431426,3381115397180515,289400553148096515,513693035203233024,288231724201542656,41731038266785858,188028837692869863,288266943511829605,5806015212855461,38326948158506149,360782750422206720,360324264854825000,108130372630618120,288231545624757261,542859747825549378,36204758613139616,45317751498249376,180145359523323905,180602653276910693,506654958154678383,176030316923906,471861362616860837,291890001186294787,1689950454027520]) (len := 5) G9 H9 (jj [0,56,108,148,184,212,13,222,12,64,112,152,166,188,1,250,3,256,226,82,68,116,156,158,192,1,236,70,1,238,282,118,1,278,16,72,120,160,162,196,216,1,240,18,74,264,1,242,266,294,122,3,218,290,36,88,128,172,174,204,136,252,38,90,272,256,1,296,254,274,258,306,130,138] 59) <;> decide +kernel
 theorem h10 : range 10 v10 0 11 := (join b10_0 b10_6)
 theorem H10 : stop 10 v10 11 := stopped G10 h10
-set_option maxHeartbeats 0 in
-theorem b11_0 : range 11 v11 0 1 := OrbitGraph.move perm 5 lib (SparseCode.table 60 [74590870144780330,299637844121485312,180496939066130753,252315283137600737,45044828077039840,537937344]) (len := 1) G10 H10 (OrbitGraph.sequence [7,14,5,2,6,5,26,30,10,1,22] 0) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-set_option maxHeartbeats 0 in
+theorem b11_0 : range 11 v11 0 1 := by apply SoloOrbit.move p 5 lib (tb 60 [74590870144780330,299637844121485312,180496939066130753,252315283137600737,45044828077039840,537937344]) (len := 1) G10 H10 (jj [7,14,5,2,6,5,26,30,10,1,22] 0) <;> decide +kernel
 theorem h11 : range 11 v11 0 1 := b11_0
 theorem H11 : stop 11 v11 1 := stopped G11 h11
 theorem closed : RootGlue.obligation 4026 := Boost4026.finish (H11 0 (by decide))
-end Orbit4026
+end Abs2Literal
 
 namespace Oracle4090
 
@@ -9420,7 +9111,7 @@ theorem all : ∀ s ∈ supports, obligation s := by
   · exact Dense3578.closed
   · exact FastIndexP3834.closed
   · exact FastIndexP3962.closed
-  · exact Orbit4026.closed
+  · exact Abs2Literal.closed
   · exact ZeroFast.close
 
 end Resolution
